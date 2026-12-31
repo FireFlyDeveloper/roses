@@ -8,22 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23110e10'/%3E%3Ccircle cx='16' cy='15' r='9' fill='%23eb5e34'/%3E%3Ccircle cx='15' cy='14' r='5.5' fill='%23ffc46b'/%3E%3Ccircle cx='15.5' cy='14.5' r='2.5' fill='%235c160b'/%3E%3Cpath d='M16 24v5' stroke='%236c9c50' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E" />
 <style>
   :root {
-    --bg: #0f0b0c;
-    --panel: #151113;
-    --panel-deep: #110e10;
-    --border: #282124;
-    --border-soft: #201a1d;
-    --text: #ede4df;
-    --muted: #9a8b87;
-    --dim: #625654;
-    --accent: #f2a65a;
-    --code-kw: #d48066;
-    --code-fn: #79b8e6;
-    --code-str: #8fc98d;
-    --code-num: #e5b869;
-    --code-com: #6c6870;
-    --code-const: #f0dfd8;
-    --code-active: rgba(242, 166, 90, 0.08);
+    --bg: #0c090a;
     --mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace;
   }
 
@@ -36,11 +21,6 @@
   html, body {
     height: 100%;
     background: var(--bg);
-    color: var(--text);
-    font-family: var(--mono);
-    font-size: 13px;
-    line-height: 1.45;
-    -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
 
@@ -55,9 +35,10 @@
 
   .stage-wrap {
     position: relative;
-    flex: 1 1 65%;
-    min-height: 260px;
-    background: #0c090a;
+    flex: 1 1 100%;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
     overflow: hidden;
     touch-action: none;
     cursor: grab;
@@ -72,280 +53,13 @@
     width: 100%;
     height: 100%;
   }
-
-  .stage-time {
-    position: absolute;
-    top: 12px;
-    right: 16px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(15, 11, 12, 0.56);
-    backdrop-filter: blur(6px);
-    border: 1px solid rgba(255, 232, 214, 0.08);
-    font-size: 11.5px;
-    letter-spacing: 0.03em;
-    color: #c8b8b2;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-    user-select: none;
-  }
-
-  .stage-time .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
-    transition: opacity 0.25s ease, background 0.25s ease;
-  }
-
-  .stage-time.paused .dot {
-    background: #6c605e;
-    box-shadow: none;
-  }
-
-  .hud {
-    flex: 0 0 auto;
-    background: var(--panel);
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    padding: 8px 18px 9px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .hud-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px 16px;
-  }
-
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    color: #d7cbc5;
-    letter-spacing: 0.02em;
-  }
-
-  .brand .handle {
-    color: var(--muted);
-  }
-
-  .brand .sep {
-    color: var(--dim);
-  }
-
-  .brand h1 {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--text);
-    letter-spacing: 0.02em;
-  }
-
-  .stats {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 18px;
-    font-size: 11.5px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.02em;
-  }
-
-  .stats .phase {
-    color: #dfd0c9;
-    font-weight: 500;
-    min-width: 102px;
-  }
-
-  .stats .stat strong {
-    color: var(--text);
-    font-weight: 500;
-    margin-left: 4px;
-  }
-
-  .code-pane {
-    flex: 0 0 28%;
-    min-height: 150px;
-    max-height: 270px;
-    background: var(--panel-deep);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .code-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 5px 18px;
-    background: #171315;
-    border-bottom: 1px solid var(--border-soft);
-    font-size: 11.5px;
-    color: var(--muted);
-    flex-shrink: 0;
-  }
-
-  .code-file {
-    color: #d8ccc6;
-    font-weight: 500;
-  }
-
-  .code-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .code-status .live {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--accent);
-  }
-
-  .code-status .live .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 6px var(--accent);
-  }
-
-  .code-status.paused .live {
-    color: var(--muted);
-  }
-
-  .code-status.paused .live .dot {
-    background: #6c605e;
-    box-shadow: none;
-  }
-
-  .code-body {
-    flex: 1 1 auto;
-    overflow: auto;
-    padding: 6px 0 8px;
-    font-size: 11px;
-    line-height: 1.38;
-    tab-size: 2;
-  }
-
-  .code-line {
-    display: flex;
-    align-items: baseline;
-    padding: 0 18px 0 0;
-    white-space: pre;
-    border-left: 2px solid transparent;
-    transition: background-color 0.2s ease, border-color 0.2s ease;
-  }
-
-  .code-line.active {
-    background: var(--code-active);
-    border-left-color: rgba(242, 166, 90, 0.72);
-  }
-
-  .ln {
-    width: 42px;
-    flex: 0 0 42px;
-    text-align: right;
-    padding-right: 14px;
-    color: #544b4d;
-    user-select: none;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .code-line.active .ln {
-    color: var(--accent);
-  }
-
-  .code-text {
-    color: #d6cac4;
-  }
-
-  .kw { color: var(--code-kw); }
-  .fn { color: var(--code-fn); }
-  .st { color: var(--code-str); }
-  .nm { color: var(--code-num); }
-  .cm { color: var(--code-com); font-style: italic; }
-  .ct { color: var(--code-const); }
-  .op { color: #9c8c88; }
-
-  @media (max-width: 720px) {
-    .hud {
-      padding: 8px 12px;
-    }
-    .stats {
-      gap: 4px 12px;
-      font-size: 11px;
-    }
-    .code-pane {
-      flex: 0 0 32%;
-      min-height: 135px;
-    }
-    .code-header {
-      padding: 5px 12px;
-    }
-    .code-body {
-      font-size: 10.5px;
-    }
-    .ln {
-      width: 34px;
-      flex: 0 0 34px;
-      padding-right: 10px;
-    }
-  }
 </style>
 </head>
 <body>
 <div class="app">
   <main class="stage-wrap" id="stage-wrap" aria-label="Interactive 3D ASCII sunset rose bouquet">
     <canvas id="stage"></canvas>
-    <div class="stage-time" id="stage-time">
-      <span class="dot" aria-hidden="true"></span>
-      <span id="time-readout">t 00.00s</span>
-    </div>
   </main>
-
-  <section class="hud" aria-label="Bouquet telemetry">
-    <div class="hud-row">
-      <div class="brand">
-        <span class="handle">@ascthitics</span>
-        <span class="sep">·</span>
-        <h1>roses</h1>
-      </div>
-    </div>
-    <div class="hud-row">
-      <div class="stats" aria-live="off">
-        <span class="phase" id="phase-label">growing stems</span>
-        <span class="stat">roses<strong id="rose-count">0/10</strong></span>
-        <span class="stat">petals<strong id="petal-count">0</strong></span>
-        <span class="stat">falling<strong id="falling-count">0</strong></span>
-        <span class="stat">wind<strong id="wind-readout">4 km/h</strong></span>
-        <span class="stat">letters<strong id="letter-count">0</strong></span>
-      </div>
-    </div>
-  </section>
-
-  <section class="code-pane" id="code-pane" aria-label="Live shader and geometry parameters">
-    <div class="code-header">
-      <span class="code-file">roses.js</span>
-      <span class="code-status" id="code-status">
-        <span class="live"><span class="dot" aria-hidden="true"></span><span id="run-label">running</span></span>
-        <span id="fps-readout">30 fps</span>
-      </span>
-    </div>
-    <div class="code-body" id="code-body"></div>
-  </section>
 </div>
 
 <script>
@@ -1122,49 +836,6 @@
     }
   });
 
-  // ---- Code inspector displaying the Sunset build & calm breeze parameters ----
-  const CODE_LINES = [
-    [14, '<span class="cm">// material words rasterized per cell via 3D Z-buffer</span>'],
-    [15, '<span class="kw">const</span> <span class="ct">WORDS</span> <span class="op">=</span> [<span class="st">\'petal\'</span>, <span class="st">\'bloom\'</span>, <span class="st">\'leaf\'</span>, <span class="st">\'stem\'</span>, <span class="st">\'paper\'</span>, <span class="st">\'ribbon\'</span>, <span class="st">\'eucalyptus\'</span>, <span class="st">\'breath\'</span>];'],
-    [16, '<span class="kw">const</span> [<span class="ct">STEMS</span>, <span class="ct">HEADS</span>, <span class="ct">BLOOM_WRAP</span>, <span class="ct">RIBBON</span>] <span class="op">=</span> [<span class="nm">1.8</span>, <span class="nm">3.0</span>, <span class="nm">5.6</span>, <span class="nm">7.4</span>];', 'timeline'],
-    [17, '<span class="kw">const</span> <span class="ct">FALLING</span> <span class="op">=</span> <span class="nm">28</span>;                     <span class="cm">// shedding gently from the rose heads</span>'],
-    [18, '<span class="cm">// stage 1: draw 10 curved rose stems & foliage from the bottom</span>', 'stems'],
-    [19, '<span class="kw">const</span> <span class="ct">stemProg</span> <span class="op">=</span> <span class="fn">smoothstep</span>(<span class="nm">0.0</span>, <span class="ct">STEMS</span>, t);', 'stems'],
-    [20, '<span class="cm">// stage 2: form rosebud cores & green calyx sepals</span>', 'heads'],
-    [21, '<span class="kw">const</span> <span class="ct">headProg</span> <span class="op">=</span> <span class="fn">easeOut</span>((t <span class="op">-</span> <span class="nm">1.55</span> <span class="op">-</span> i <span class="op">*</span> <span class="nm">.075</span>) <span class="op">/</span> <span class="nm">.72</span>);', 'heads'],
-    [22, '<span class="cm">// stage 3: unfurl whorls & wrap kraft cone together</span>', 'wrap'],
-    [23, '<span class="kw">const</span> <span class="ct">wrapProg</span> <span class="op">=</span> <span class="fn">smoothstep</span>(<span class="ct">HEADS</span>, <span class="nm">5.55</span>, t); <span class="cm">// + 280 scalloped petals</span>', 'wrap'],
-    [24, '<span class="cm">// stage 4: tie waist band, knot, bow loops & trailing tails</span>', 'ribbon'],
-    [25, '<span class="kw">const</span> <span class="ct">ribbonProg</span> <span class="op">=</span> <span class="fn">smoothstep</span>(<span class="ct">BLOOM_WRAP</span>, <span class="ct">RIBBON</span>, t);', 'ribbon'],
-    [26, '<span class="kw">const</span> <span class="ct">gust</span> <span class="op">=</span> <span class="fn">windNoise</span>(t <span class="op">*</span> <span class="nm">.11</span>, t <span class="op">*</span> <span class="nm">.27</span>); <span class="cm">// calm sunset breeze</span>'],
-  ];
-
-  const codeBody = document.getElementById('code-body');
-  const codeLineEls = {};
-  for (const [ln, html, tag] of CODE_LINES) {
-    const row = document.createElement('div');
-    row.className = 'code-line';
-    if (tag) row.dataset.tag = tag;
-    row.innerHTML = `<span class="ln">${ln}</span><span class="code-text">${html}</span>`;
-    codeBody.appendChild(row);
-    if (tag) {
-      if (!codeLineEls[tag]) codeLineEls[tag] = [];
-      codeLineEls[tag].push(row);
-    }
-  }
-
-  const elTime = document.getElementById('time-readout');
-  const elStageTime = document.getElementById('stage-time');
-  const elPhase = document.getElementById('phase-label');
-  const elRoses = document.getElementById('rose-count');
-  const elPetals = document.getElementById('petal-count');
-  const elFalling = document.getElementById('falling-count');
-  const elWind = document.getElementById('wind-readout');
-  const elLetters = document.getElementById('letter-count');
-  const elCodeStatus = document.getElementById('code-status');
-  const elRunLabel = document.getElementById('run-label');
-  const elFps = document.getElementById('fps-readout');
-
   function renderFrame(t) {
     const pal = PALETTE;
     const warmth = 0.97 + 0.04 * Math.sin(t * 0.7);
@@ -1662,21 +1333,6 @@
     ctx.globalAlpha = 0.20;
     ctx.drawImage(bloomCanvas2, 0, 0, viewW, viewH);
     ctx.restore();
-
-    elTime.textContent = `t ${t.toFixed(2).padStart(5, '0')}s`;
-    elPhase.textContent = phase;
-    elRoses.textContent = `${rosesFormed}/${N_ROSES}`;
-    elPetals.textContent = `${Math.min(280, petalsShown)}`;
-    elFalling.textContent = `${activeFalling}`;
-    elWind.textContent = `${Math.round(2 + gust * 10)} km/h`;
-    elLetters.textContent = letterCount.toLocaleString();
-
-    for (const key in codeLineEls) {
-      for (const el of codeLineEls[key]) el.classList.remove('active');
-    }
-    if (codeLineEls[activeTag]) {
-      for (const el of codeLineEls[activeTag]) el.classList.add('active');
-    }
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -1688,21 +1344,12 @@
   let lastTs = 0;
   let accMs = 0;
   const FRAME_MS = 1000 / 30;
-  let fpsCount = 0;
-  let fpsTimer = 0;
-
-  function syncPlayUI() {
-    elStageTime.classList.toggle('paused', !isPlaying);
-    elCodeStatus.classList.toggle('paused', !isPlaying);
-    elRunLabel.textContent = isPlaying ? 'running' : 'paused';
-  }
 
   // Silent keyboard shortcuts: Space toggles pause/play, R replays from t = 0
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space') {
       e.preventDefault();
       isPlaying = !isPlaying;
-      syncPlayUI();
       if (isPlaying) {
         lastTs = performance.now();
         requestAnimationFrame(tick);
@@ -1713,7 +1360,6 @@
       simTime = 0.0;
       if (!isPlaying) {
         isPlaying = true;
-        syncPlayUI();
         lastTs = performance.now();
         requestAnimationFrame(tick);
       } else {
@@ -1727,7 +1373,6 @@
     const dt = Math.min(80, ts - (lastTs || ts));
     lastTs = ts;
     accMs += dt;
-    fpsTimer += dt;
 
     if (accMs >= FRAME_MS) {
       const step = accMs / 1000;
@@ -1738,21 +1383,12 @@
         pitch += (targetPitch - pitch) * 0.08;
       }
       renderFrame(simTime);
-      fpsCount++;
-    }
-
-    if (fpsTimer >= 900) {
-      const fps = Math.round((fpsCount * 1000) / fpsTimer);
-      elFps.textContent = `${Math.max(1, fps)} fps`;
-      fpsCount = 0;
-      fpsTimer = 0;
     }
 
     requestAnimationFrame(tick);
   }
 
   window.addEventListener('resize', resize);
-  syncPlayUI();
   resize();
   renderFrame(simTime);
 
