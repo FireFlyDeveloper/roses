@@ -845,18 +845,19 @@
     const warmth = 0.97 + 0.04 * Math.sin(t * 0.7);
     const { gust, gustLag, drift } = computeWind(t);
 
+    const easeIn = (u) => u * (0.15 + 0.85 * u);
     const stemU = clamp(t / STEMS, 0, 1);
     const stemProg = stemU * (0.22 + 0.78 * stemU * stemU);
     const headStart = STEMS - 0.18;
-    const headStageProg = easeOutCubic(clamp((t - headStart) / (HEADS - headStart), 0, 1));
+    const headStageProg = easeIn(clamp((t - headStart) / (HEADS - headStart), 0, 1));
     const bloomStart = HEADS - 0.15;
     const bloomU = clamp((t - bloomStart) / (BLOOM_WRAP - bloomStart), 0, 1);
-    const bloomEase = 1 - (1 - bloomU) * (1 - bloomU);
+    const bloomEase = easeIn(bloomU);
     const wrapProg = bloomEase;
     const supportProg = bloomEase;
     const ribStart = BLOOM_WRAP - 0.35;
     const ribU = clamp((t - ribStart) / (RIBBON - ribStart), 0, 1);
-    const ribbonProg = 1 - (1 - ribU) * (1 - ribU);
+    const ribbonProg = easeIn(ribU);
 
     zBuf.fill(-1e9);
     occBuf.fill(0);
@@ -875,7 +876,7 @@
     const invCellW = 1 / cellW;
     const invCellH = 1 / cellH;
 
-    function plotStatic(wx, wy, wz, nx, ny, nz, mat, ao, rim, frontierBoost, morphFade) {
+    function plotStatic(wx, wy, wz, nx, ny, nz, mat, ao, rim, frontierBoost, easeFade) {
       const rx0 = wx;
       const ry0 = wy - pivotY;
       const rz0 = wz - pivotZ;
@@ -914,7 +915,7 @@
         lum = ao * (0.28 + 0.62 * ndotl + Math.max(0, nz2) * 0.20) + rim * (0.24 + 0.28 * ndotl);
       }
 
-      lum = clamp((lum * (0.14 + 0.86 * morphFade) + frontierBoost) * warmth, 0.04, 1.0);
+      lum = clamp((lum * (0.08 + 0.92 * easeFade) + frontierBoost) * warmth, 0.04, 1.0);
       const ramp =
         mat === LEAF ? pal.leaf :
         mat === STEM ? pal.stem :
@@ -937,91 +938,59 @@
     }
 
     const S = STATIC_CLOUD;
-    const MORPH_BAND = 0.14;
+    const REVEAL_BAND = 0.12;
     for (let i = 0; i < S.n; i++) {
       const stg = S.stage[i];
       const rev = S.reveal[i];
-      let m = 1;
+      let fade = 1;
       let frontierBoost = 0;
 
       if (stg === STAGE_STEM) {
-        const raw = (stemProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        const raw = (stemProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
-        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.28;
+        fade = raw >= 1 ? 1 : raw * raw;
+        if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.26;
       } else if (stg === STAGE_HEAD) {
         if (headStageProg <= 0) continue;
-        const raw = (headStageProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        const raw = (headStageProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
-        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.24;
+        fade = raw >= 1 ? 1 : raw * raw;
+        if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.22;
       } else if (stg === STAGE_WRAP) {
         if (wrapProg <= 0) continue;
-        const raw = (wrapProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        const raw = (wrapProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
-        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.26;
+        fade = raw >= 1 ? 1 : raw * raw;
+        if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.24;
       } else if (stg === STAGE_RIBBON) {
         if (ribbonProg <= 0) continue;
-        const raw = (ribbonProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        const raw = (ribbonProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
-        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.30;
+        fade = raw >= 1 ? 1 : raw * raw;
+        if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.28;
       } else if (stg === STAGE_SUPPORT) {
         if (supportProg <= 0) continue;
-        const raw = (supportProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        const raw = (supportProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
-        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.24;
+        fade = raw >= 1 ? 1 : raw * raw;
+        if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.22;
       }
 
-      let px = S.x[i], py = S.y[i], pz = S.z[i];
-      if (m < 1) {
-        const invM = 1 - m;
-        if (stg === STAGE_STEM) {
-          const swirl = Math.sin(invM * 3.4 + rev * 9.0) * 0.045 * invM;
-          px = px * (0.28 + 0.72 * m) + swirl;
-          py = py - invM * 0.26;
-          pz = pz * (0.35 + 0.65 * m);
-        } else if (stg === STAGE_WRAP) {
-          const curl = invM * 0.52;
-          const cc = Math.cos(curl), sc = Math.sin(curl);
-          const tx = px * (0.24 + 0.76 * m);
-          const tz = pz * (0.30 + 0.70 * m);
-          px = tx * cc - tz * sc;
-          pz = tx * sc + tz * cc;
-          py = py - invM * 0.20;
-        } else if (stg === STAGE_RIBBON) {
-          px = px * m;
-          py = 0.40 + (py - 0.40) * m;
-          pz = 0.42 + (pz - 0.42) * m;
-        } else if (stg === STAGE_SUPPORT) {
-          const sScale = 0.35 + 0.65 * m;
-          px = px * sScale;
-          py = 2.28 + (py - 2.28) * sScale - invM * 0.14;
-          pz = -0.15 + (pz + 0.15) * sScale;
-        } else if (stg === STAGE_HEAD) {
-          px = px * (0.72 + 0.28 * m);
-          py = py - invM * 0.08;
-        }
-      }
-
-      const [dx, dy, dz] = swayOffset(px, py, S.mat[i], S.sway[i], t, gust, gustLag, drift);
-      plotStatic(px + dx, py + dy, pz + dz, S.nx[i], S.ny[i], S.nz[i], S.mat[i], S.ao[i], S.rim[i], frontierBoost, m);
+      const [dx, dy, dz] = swayOffset(S.x[i], S.y[i], S.mat[i], S.sway[i], t, gust, gustLag, drift);
+      plotStatic(S.x[i] + dx, S.y[i] + dy, S.z[i] + dz, S.nx[i], S.ny[i], S.nz[i], S.mat[i], S.ao[i], S.rim[i], frontierBoost, fade);
     }
 
     for (let i = 0; i < N_ROSES; i++) {
-      const headProg = easeOutCubic(clamp((t - (headStart + i * 0.042)) / 0.55, 0, 1));
+      const headProg = easeIn(clamp((t - (headStart + i * 0.042)) / 0.55, 0, 1));
       if (headProg <= 0.005) continue;
 
-      const pU = clamp((t - (bloomStart + i * 0.045)) / 2.10, 0, 1);
-      const petalProg = 1 - (1 - pU) * (1 - pU);
+      const petalProg = easeIn(clamp((t - (bloomStart + i * 0.045)) / 2.10, 0, 1));
 
       const openW0 = headProg;
-      const openW1 = smoothstep(0, 1, clamp((petalProg - 0.00) / 0.45, 0, 1));
-      const openW2 = smoothstep(0, 1, clamp((petalProg - 0.16) / 0.45, 0, 1));
-      const openW3 = smoothstep(0, 1, clamp((petalProg - 0.32) / 0.45, 0, 1));
-      const openW4 = smoothstep(0, 1, clamp((petalProg - 0.48) / 0.50, 0, 1));
+      const openW1 = easeIn(clamp((petalProg - 0.00) / 0.45, 0, 1));
+      const openW2 = easeIn(clamp((petalProg - 0.16) / 0.45, 0, 1));
+      const openW3 = easeIn(clamp((petalProg - 0.32) / 0.45, 0, 1));
+      const openW4 = easeIn(clamp((petalProg - 0.48) / 0.50, 0, 1));
       const openWs = [openW0, openW1, openW2, openW3, openW4];
 
       const activeOuter = Math.max(
@@ -1034,7 +1003,7 @@
 
       const [sx, sy, sz, size] = SPOTS[i];
       const B0 = HEAD_BASIS[i];
-      const roll = ROLL[i] + (1 - petalProg) * 0.85 + (1 - headProg) * 0.55;
+      const roll = ROLL[i];
       const R = (0.25 * headProg + 0.31 * petalProg) * size;
 
       const [hbx, hby, hbz, hhNorm] = cantileverAt(sx, sy, t, gust, drift);
