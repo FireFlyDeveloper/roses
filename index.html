@@ -71,10 +71,10 @@
   const WORDS = ['petal', 'bloom', 'leaf', 'stem', 'paper', 'ribbon', 'eucalyptus', 'breath'];
 
   // ---- Choreography stage IDs ----
-  const STAGE_STEM = 0, STAGE_HEAD = 1, STAGE_WRAP = 2, STAGE_RIBBON = 3, STAGE_BREATH = 4;
+  const STAGE_STEM = 0, STAGE_HEAD = 1, STAGE_WRAP = 2, STAGE_RIBBON = 3, STAGE_SUPPORT = 4;
 
   // ---- 4-stage timeline milestones (seconds) ----
-  const STEMS = 1.8, HEADS = 3.0, BLOOM_WRAP = 5.6, RIBBON = 7.4;
+  const STEMS = 2.1, HEADS = 3.25, BLOOM_WRAP = 6.0, RIBBON = 7.6;
   const FALLING = 28;
 
   // ---- 10 rose head positions (x, y, z, size) ----
@@ -288,7 +288,7 @@
         const x = cubicBezier(p0x, p1x, p2x, p3x, u);
         const y = cubicBezier(p0y, p1y, p2y, p3y, u);
         const z = cubicBezier(p0z, p1z, p2z, p3z, u);
-        const rev = u * 0.82;
+        const rev = u * 0.99;
         const radius = 0.036 - 0.009 * u;
         const radial = u < 0.85 ? 4 : 3;
         for (let ri = 0; ri < radial; ri++) {
@@ -319,7 +319,7 @@
       }
     }
 
-    // 2. STAGE_STEM: Collar rose leaves sprouting from the rising tree
+    // 2. STAGE_SUPPORT: Collar rose leaves blooming behind and around the roses
     const nCollarLeaves = 30;
     for (let i = 0; i < nCollarLeaves; i++) {
       const a = (i / nCollarLeaves) * TAU + randRange(-0.10, 0.10);
@@ -361,24 +361,24 @@
           const ny = ny0 + ty * u * 0.25 + dy * 0.14;
           const nz = nz0 + tz * u * 0.25 + dz * 0.14;
           const ao = (0.28 + 0.72 * v) * (isBack ? 0.84 : 1.0);
-          const rev = clamp(0.42 + ((py - 1.2) / 2.2) * 0.44 + v * 0.12, 0.42, 0.99);
-          cloud.push(px, py, pz, nx, ny, nz, LEAF, ao, v * 0.22 + Math.abs(u) * 0.12, 0.18, STAGE_STEM, rev);
+          const rev = clamp(0.04 + ((py - 1.4) / 2.0) * 0.52 + v * 0.28, 0.04, 0.96);
+          cloud.push(px, py, pz, nx, ny, nz, LEAF, ao, v * 0.22 + Math.abs(u) * 0.12, 0.18, STAGE_SUPPORT, rev);
         }
       }
     }
 
-    // 3. STAGE_STEM: Dark foliage filler backdrop
+    // 3. STAGE_SUPPORT: Dark foliage filler backdrop blooming behind the roses
     for (let i = 0; i < 900; i++) {
       const u = rng() * TAU;
       const rad = Math.sqrt(rng()) * 1.46;
       const x = Math.cos(u) * rad;
       const y = 2.40 + Math.sin(u) * rad * 0.56;
       const z = -0.10 + (1 - rad / 1.5) * 0.50 - (y - 2.3) * 0.14;
-      const rev = clamp(0.48 + ((y - 1.4) / 2.1) * 0.42, 0.48, 0.98);
-      cloud.push(x, y, z, x * 0.2, 0.2, 0.96, LEAF, 0.16 + 0.14 * rng(), 0, 0.06, STAGE_STEM, rev);
+      const rev = clamp(0.04 + ((y - 1.4) / 2.1) * 0.72, 0.04, 0.94);
+      cloud.push(x, y, z, x * 0.2, 0.2, 0.96, LEAF, 0.16 + 0.14 * rng(), 0, 0.06, STAGE_SUPPORT, rev);
     }
 
-    // 4. STAGE_STEM: Delicate airy Eucalyptus sprigs
+    // 4. STAGE_SUPPORT: Delicate airy Eucalyptus sprigs blooming behind the roses
     const sprigs = [
       { bx: -1.04, by: 2.50, bz: -0.20, tx: -1.68, ty: 3.92, tz: -0.28, n: 6 },
       { bx: -0.44, by: 2.78, bz: -0.28, tx: -0.82, ty: 4.06, tz: -0.40, n: 7 },
@@ -396,7 +396,7 @@
         const x = sp.bx + (sp.tx - sp.bx) * t + arch * (sp.tx < 0 ? -1 : 1);
         const y = sp.by + (sp.ty - sp.by) * t;
         const z = sp.bz + (sp.tz - sp.bz) * t - Math.sin(t * Math.PI) * 0.08;
-        cloud.push(x, y, z, 0, 0.4, 1, GUM, 0.52 + 0.34 * t, 0.08, t * swayBase, STAGE_STEM, 0.52 + t * 0.47);
+        cloud.push(x, y, z, 0, 0.4, 1, GUM, 0.52 + 0.34 * t, 0.08, t * swayBase, STAGE_SUPPORT, 0.06 + t * 0.86);
       }
       for (let k = 1; k <= sp.n; k++) {
         for (const side of [-1, 1]) {
@@ -421,7 +421,7 @@
               const nx = Math.cos(ang) * 0.25 + side * 0.16;
               const ny = Math.sin(ang) * 0.25 + 0.36;
               const nz = 0.92;
-              cloud.push(px, py, pz, nx, ny, nz, GUM, 0.48 + 0.46 * t - rf * 0.10, rf * 0.44, t * swayBase, STAGE_STEM, 0.54 + t * 0.45);
+              cloud.push(px, py, pz, nx, ny, nz, GUM, 0.48 + 0.46 * t - rf * 0.10, rf * 0.44, t * swayBase, STAGE_SUPPORT, 0.10 + t * 0.86);
             }
           }
         }
@@ -432,7 +432,7 @@
     for (let i = 0; i < N_ROSES; i++) {
       const [sx, sy, sz, size] = SPOTS[i];
       const B = HEAD_BASIS[i];
-      const roseStartRev = (i * 0.075) / (HEADS - 1.55);
+      const roseStartRev = (i * 0.055) / (HEADS - STEMS);
       for (let s = 0; s < 5; s++) {
         const ang = (s / 5) * TAU + ROLL[i] * 0.6;
         const ca = Math.cos(ang), sa = Math.sin(ang);
@@ -460,7 +460,7 @@
       }
     }
 
-    // 6. STAGE_BREATH: Pinpoint Baby's breath
+    // 6. STAGE_SUPPORT: Pinpoint Baby's breath blooming behind and between the roses
     const breathAnchors = [
       [-0.38, 1.94, 1.24], [ 0.54, 1.96, 1.20], [-1.22, 2.26, 0.88], [ 1.28, 2.28, 0.84],
       [-0.86, 2.74, 0.72], [ 0.04, 2.72, 0.86], [ 0.96, 2.76, 0.66], [-0.46, 3.24, 0.36],
@@ -475,7 +475,7 @@
         const by = ay + randRange(-0.065, 0.065);
         const bz = az + randRange(-0.02, 0.05);
         const br = randRange(0.022, 0.030);
-        const rev = (ai / breathAnchors.length) * 0.75 + rng() * 0.25;
+        const rev = clamp(0.12 + (ai / breathAnchors.length) * 0.68 + rng() * 0.18, 0.10, 0.98);
         for (let ri = 0; ri <= 1; ri++) {
           const r = ri === 0 ? 0 : br;
           const steps = ri === 0 ? 1 : 7;
@@ -487,7 +487,7 @@
               bz + (1 - ri) * 0.02,
               Math.cos(ang) * 0.3, Math.sin(ang) * 0.3, 0.95,
               BREATH, 0.92 + 0.08 * rng(), 1.0, 0.24,
-              STAGE_BREATH, rev
+              STAGE_SUPPORT, rev
             );
           }
         }
@@ -697,7 +697,7 @@
       swayAmp: randRange(0.08, 0.22),
       swayFreq: randRange(0.52, 0.92),
       phase: randRange(0, TAU),
-      startT: 3.45 + (i / FALLING) * 3.1,
+      startT: HEADS + 0.55 + (i / FALLING) * 3.1,
       pitchSpeed: randRange(0.60, 1.25) * (rng() > 0.5 ? 1 : -1),
       rollSpeed: randRange(0.45, 1.00) * (rng() > 0.5 ? 1 : -1),
       pitchOff: randRange(0, TAU),
@@ -845,10 +845,11 @@
     const warmth = 0.97 + 0.04 * Math.sin(t * 0.7);
     const { gust, gustLag, drift } = computeWind(t);
 
-    const stemProg = smootherstep(0.0, STEMS, t);
-    const headStageProg = smootherstep(1.50, HEADS, t);
-    const wrapProg = smootherstep(HEADS - 0.15, 5.65, t);
-    const breathProg = smootherstep(4.05, BLOOM_WRAP + 0.15, t);
+    const stemU = clamp(t / STEMS, 0, 1);
+    const stemProg = Math.pow(stemU, 2.35);
+    const headStageProg = smootherstep(STEMS - 0.05, HEADS, t);
+    const wrapProg = smootherstep(HEADS, BLOOM_WRAP, t);
+    const supportProg = smootherstep(HEADS, BLOOM_WRAP, t);
     const ribbonProg = smootherstep(BLOOM_WRAP - 0.10, RIBBON, t);
 
     zBuf.fill(-1e9);
@@ -960,12 +961,12 @@
         if (raw <= 0) continue;
         m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
         if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.30;
-      } else if (stg === STAGE_BREATH) {
-        if (breathProg <= 0) continue;
-        const raw = (breathProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+      } else if (stg === STAGE_SUPPORT) {
+        if (supportProg <= 0) continue;
+        const raw = (supportProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
         if (raw <= 0) continue;
         m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
-        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.22;
+        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.24;
       }
 
       let px = S.x[i], py = S.y[i], pz = S.z[i];
@@ -988,7 +989,12 @@
           px = px * m;
           py = 0.40 + (py - 0.40) * m;
           pz = 0.42 + (pz - 0.42) * m;
-        } else if (stg === STAGE_HEAD || stg === STAGE_BREATH) {
+        } else if (stg === STAGE_SUPPORT) {
+          const sScale = 0.35 + 0.65 * m;
+          px = px * sScale;
+          py = 2.28 + (py - 2.28) * sScale - invM * 0.14;
+          pz = -0.15 + (pz + 0.15) * sScale;
+        } else if (stg === STAGE_HEAD) {
           px = px * (0.72 + 0.28 * m);
           py = py - invM * 0.08;
         }
@@ -999,10 +1005,10 @@
     }
 
     for (let i = 0; i < N_ROSES; i++) {
-      const headProg = smootherstep(0, 1, clamp((t - (1.50 + i * 0.075)) / 0.85, 0, 1));
+      const headProg = smootherstep(0, 1, clamp((t - (STEMS - 0.05 + i * 0.055)) / 0.68, 0, 1));
       if (headProg <= 0.005) continue;
 
-      const petalProg = smootherstep(0, 1, clamp((t - (HEADS - 0.12 + i * 0.06)) / 2.25, 0, 1));
+      const petalProg = smootherstep(0, 1, clamp((t - (HEADS + i * 0.055)) / 2.25, 0, 1));
 
       const openW0 = headProg;
       const openW1 = smootherstep(0, 1, clamp((petalProg - 0.00) / 0.48, 0, 1));
