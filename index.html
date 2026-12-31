@@ -107,7 +107,7 @@
     breath: [[148, 134, 122],[216, 202, 184],[252, 242, 226],[255, 253, 244]],
     tint:   [255, 214, 138],
     shadow: [38, 16, 44],
-    vignette: 'rgba(108, 36, 18, 0.14)',
+    vignette: 'rgba(176, 64, 34, 0.24)',
   };
 
   // ---- Seeded deterministic PRNG (Mulberry32, seed 21) ----
@@ -159,8 +159,8 @@
   }
   function computeWind(t) {
     const gust = clamp(Math.pow(rawWind(t), 1.35) * 0.78 + 0.05, 0.05, 0.74);
-    const gustLag = clamp(Math.pow(rawWind(t - 0.55), 1.35) * 0.78 + 0.05, 0.05, 0.74);
-    const drift = (noise1D(t * 0.08 + 71.2) - 0.32) * 0.22;
+    const gustLag = clamp(Math.pow(rawWind(t - 0.65), 1.35) * 0.78 + 0.05, 0.05, 0.74);
+    const drift = (noise1D(t * 0.075 + 71.2) - 0.50) * 0.56;
     return { gust, gustLag, drift };
   }
 
@@ -168,10 +168,10 @@
   const WAIST_Y_SWAY = 0.40;
   function cantileverAt(wx, wy, t, gust, drift) {
     const hNorm = clamp((wy - ANCHOR_Y) / 4.3, 0, 1);
-    const bendX = (0.23 * gust + drift * 0.18 - 0.025) * hNorm * hNorm
-      + (noise1D(t * 0.42 + wy * 0.65 + 9.4) - 0.5) * 0.024 * hNorm * (0.4 + gust);
-    const bendY = -0.14 * bendX * bendX;
-    const bendZ = (noise1D(t * 0.34 + wx * 0.75 + 31.2) - 0.5) * 0.045 * hNorm * (0.3 + gust);
+    const bendX = (0.48 * (gust - 0.18) + drift * 0.55) * hNorm * hNorm
+      + (noise1D(t * 0.30 + wy * 0.65 + 9.4) - 0.5) * 0.042 * hNorm * (0.45 + gust);
+    const bendY = -0.16 * bendX * bendX;
+    const bendZ = (noise1D(t * 0.24 + wx * 0.75 + 31.2) - 0.5) * 0.075 * hNorm * (0.35 + gust);
     return [bendX, bendY, bendZ, hNorm];
   }
 
@@ -180,18 +180,18 @@
       const [waistX, waistY, waistZ] = cantileverAt(wx, WAIST_Y_SWAY, t, gust, drift);
       const tailV = clamp((WAIST_Y_SWAY - 0.10 - wy) / 1.28, 0, 1);
       const v2 = tailV * tailV;
-      const tailFlutter = (noise1D(t * 0.82 - tailV * 1.8 + (wx < 0 ? 3.1 : 11.7)) - 0.5) * 0.065;
+      const tailFlutter = (noise1D(t * 0.58 - tailV * 1.8 + (wx < 0 ? 3.1 : 11.7)) - 0.5) * 0.095;
       return [
-        waistX + v2 * (0.26 * gustLag + tailFlutter),
-        waistY + v2 * 0.055 * gustLag,
+        waistX + v2 * (0.42 * gustLag + drift * 0.28 + tailFlutter),
+        waistY + v2 * 0.075 * gustLag,
         waistZ,
       ];
     }
     const [bx, by, bz, hNorm] = cantileverAt(wx, wy, t, gust, drift);
     if (mat === GUM) {
-      const sprigFlutter = (noise1D(t * 0.62 + wx * 1.9 + wy * 0.8) - 0.5) * 0.055;
-      const extraX = (0.14 * gustLag + sprigFlutter) * sw * hNorm;
-      return [bx + extraX, by - 0.08 * extraX * extraX, bz];
+      const sprigFlutter = (noise1D(t * 0.45 + wx * 1.9 + wy * 0.8) - 0.5) * 0.085;
+      const extraX = (0.22 * gustLag + drift * 0.16 + sprigFlutter) * sw * hNorm;
+      return [bx + extraX, by - 0.09 * extraX * extraX, bz];
     }
     return [bx, by, bz];
   }
@@ -1088,8 +1088,8 @@
       const cy = sy + hby + nodY;
       const cz = sz + hbz;
 
-      const headFlutter = (noise1D(t * 0.48 + i * 3.7) - 0.5) * 0.12;
-      const leanAngle = -Math.atan2((0.48 * (gust + drift * 0.4) + headFlutter) * hhNorm, 4.1);
+      const headFlutter = (noise1D(t * 0.34 + i * 3.7) - 0.5) * 0.16;
+      const leanAngle = -Math.atan2((0.92 * (gust - 0.18) + drift * 0.85 + headFlutter) * hhNorm, 3.8);
       const cL = Math.cos(leanAngle), sL = Math.sin(leanAngle);
       const B = {
         rx: B0.rx * cL - B0.ry * sL, ry: B0.rx * sL + B0.ry * cL, rz: B0.rz,
@@ -1323,16 +1323,25 @@
     }
 
     sharpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    sharpCtx.fillStyle = '#0c090a';
+    const sky = sharpCtx.createLinearGradient(0, 0, 0, viewH);
+    sky.addColorStop(0.0, '#100814');
+    sky.addColorStop(0.46, '#1a0c14');
+    sky.addColorStop(0.80, '#231012');
+    sky.addColorStop(1.0, '#10080a');
+    sharpCtx.fillStyle = sky;
     sharpCtx.fillRect(0, 0, viewW, viewH);
 
+    const auraPulse = 0.14 + 0.14 * bloomEase + 0.035 * Math.sin(t * 0.85);
+    const auraX = viewW * (0.49 + Math.sin(t * 0.22) * 0.02);
+    const auraY = viewH * 0.44;
     const vig = sharpCtx.createRadialGradient(
-      viewW * 0.5, viewH * 0.48, 12,
-      viewW * 0.5, viewH * 0.48, Math.hypot(viewW, viewH) * 0.56
+      auraX, auraY, 10,
+      auraX, auraY, Math.hypot(viewW, viewH) * 0.54
     );
-    vig.addColorStop(0.0, pal.vignette);
-    vig.addColorStop(0.55, 'rgba(22, 12, 10, 0.06)');
-    vig.addColorStop(1.0, 'rgba(10, 7, 8, 0.0)');
+    vig.addColorStop(0.0, `rgba(218, 86, 44, ${auraPulse.toFixed(3)})`);
+    vig.addColorStop(0.32, `rgba(142, 38, 42, ${(auraPulse * 0.58).toFixed(3)})`);
+    vig.addColorStop(0.68, 'rgba(42, 16, 30, 0.12)');
+    vig.addColorStop(1.0, 'rgba(10, 6, 10, 0.0)');
     sharpCtx.fillStyle = vig;
     sharpCtx.fillRect(0, 0, viewW, viewH);
 
@@ -1491,12 +1500,12 @@
       windDrift = wTarget.drift; windDriftV = 0;
       windInitialized = true;
     } else if (step > 0) {
-      const wk = 14.0, wc = 5.2;
+      const wk = 9.5, wc = 4.6;
       windGustV += ((wTarget.gust - windGust) * wk - windGustV * wc) * step;
       windGust += windGustV * step;
-      windLagV += ((wTarget.gustLag - windLag) * 10.5 - windLagV * 4.4) * step;
+      windLagV += ((wTarget.gustLag - windLag) * 7.5 - windLagV * 4.0) * step;
       windLag += windLagV * step;
-      windDriftV += ((wTarget.drift - windDrift) * 12.0 - windDriftV * 4.8) * step;
+      windDriftV += ((wTarget.drift - windDrift) * 8.5 - windDriftV * 4.4) * step;
       windDrift += windDriftV * step;
     }
 
