@@ -95,18 +95,19 @@
   const _ll = Math.hypot(-0.50, 0.62, 0.70);
   const LIGHT_X = -0.50 / _ll, LIGHT_Y = 0.62 / _ll, LIGHT_Z = 0.70 / _ll;
 
-  // ---- Fixed Sunset palette ----
+  // ---- Fixed Sunset palette (golden-hour velvet crimson -> coral -> sunlit gold) ----
   const PALETTE = {
-    petal:  [[56, 12, 8],   [174, 42, 24],  [242, 98, 48],  [255, 214, 118]],
-    core:   [[44, 8, 6],    [140, 28, 18],  [218, 68, 32],  [255, 186, 96]],
-    leaf:   [[16, 28, 16],  [40, 64, 30],   [82, 112, 52],  [160, 178, 90]],
-    stem:   [[16, 28, 14],  [38, 68, 30],   [76, 118, 48],  [142, 178, 82]],
-    gum:    [[26, 40, 34],  [60, 88, 76],   [112, 142, 124],[178, 206, 184]],
-    paper:  [[64, 42, 28],  [138, 100, 68], [208, 162, 114],[255, 224, 178]],
-    bow:    [[54, 18, 10],  [142, 56, 28],  [218, 108, 54], [255, 210, 138]],
-    breath: [[140, 130, 114],[210, 198, 178],[250, 240, 222],[255, 252, 240]],
-    tint:   [255, 216, 148],
-    vignette: 'rgba(108, 36, 18, 0.14)',
+    petal:  [[44, 6, 18],   [166, 24, 42],  [246, 92, 52],  [255, 226, 138]],
+    core:   [[32, 4, 14],   [134, 16, 34],  [222, 62, 38],  [255, 198, 108]],
+    leaf:   [[14, 24, 20],  [36, 62, 36],   [80, 114, 56],  [168, 186, 96]],
+    stem:   [[14, 24, 18],  [36, 66, 34],   [74, 118, 52],  [148, 182, 86]],
+    gum:    [[24, 38, 42],  [58, 90, 82],   [114, 148, 130],[186, 214, 192]],
+    paper:  [[56, 34, 28],  [136, 94, 66],  [212, 162, 112],[255, 228, 182]],
+    bow:    [[48, 12, 16],  [146, 46, 30],  [224, 104, 52], [255, 216, 144]],
+    breath: [[148, 134, 122],[216, 202, 184],[252, 242, 226],[255, 253, 244]],
+    tint:   [255, 214, 138],
+    shadow: [38, 16, 44],
+    vignette: 'rgba(176, 64, 34, 0.24)',
   };
 
   // ---- Seeded deterministic PRNG (Mulberry32, seed 21) ----
@@ -722,6 +723,23 @@
     });
   }
 
+  // ---- 28 warm golden-hour drifting embers / pollen motes ----
+  const MOTE_GLYPHS = ['·', '•', '˚', '✦'];
+  const GOLDEN_MOTES = [];
+  for (let i = 0; i < 28; i++) {
+    GOLDEN_MOTES.push({
+      xNorm: randRange(0.14, 0.86),
+      yNorm: randRange(0.08, 0.92),
+      riseSpeed: randRange(0.014, 0.032),
+      driftAmp: randRange(0.018, 0.048),
+      driftFreq: randRange(0.35, 0.78),
+      pulseFreq: randRange(0.9, 2.2),
+      phase: randRange(0, TAU),
+      glyph: MOTE_GLYPHS[i % MOTE_GLYPHS.length],
+      warm: rng() > 0.35,
+    });
+  }
+
   const stageWrap = document.getElementById('stage-wrap');
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
@@ -862,10 +880,11 @@
     zBuf.fill(-1e9);
     occBuf.fill(0);
 
-    const pivotY = 1.62, pivotZ = 0.25;
-    const autoSwayYaw = Math.sin(t * 0.20) * 0.028;
+    const pivotY = 1.62 + Math.sin(t * 0.65) * 0.018, pivotZ = 0.25;
+    const autoSwayYaw = Math.sin(t * 0.24) * 0.085 + Math.sin(t * 0.11 + 1.2) * 0.035;
+    const autoSwayPitch = Math.sin(t * 0.19 + 0.7) * 0.024;
     const cyaw = yaw + autoSwayYaw;
-    const cpitch = pitch;
+    const cpitch = pitch + autoSwayPitch;
     const cosY = Math.cos(cyaw), sinY = Math.sin(cyaw);
     const cosP = Math.cos(cpitch), sinP = Math.sin(cpitch);
     const camDist = 6.18;
@@ -924,10 +943,11 @@
         mat === GUM ? pal.gum : pal.breath;
 
       const rgb = sampleRamp(ramp, lum);
-      const warmTint = ndotl * lum * 0.16 + frontierBoost * 0.45;
-      const rr = Math.min(255, rgb[0] + pal.tint[0] * warmTint * 0.42);
-      const gg = Math.min(255, rgb[1] + pal.tint[1] * warmTint * 0.32);
-      const bb = Math.min(255, rgb[2] + pal.tint[2] * warmTint * 0.16);
+      const warmTint = ndotl * lum * 0.20 + frontierBoost * 0.48;
+      const coolFill = (1 - ndotl) * (1 - lum * 0.5) * 0.18;
+      const rr = Math.min(255, rgb[0] * (1 - coolFill) + pal.shadow[0] * coolFill + pal.tint[0] * warmTint * 0.46);
+      const gg = Math.min(255, rgb[1] * (1 - coolFill) + pal.shadow[1] * coolFill + pal.tint[1] * warmTint * 0.34);
+      const bb = Math.min(255, rgb[2] * (1 - coolFill) + pal.shadow[2] * coolFill + pal.tint[2] * warmTint * 0.16);
 
       zBuf[idx] = z2;
       matBuf[idx] = mat;
@@ -1003,15 +1023,18 @@
 
       const [sx, sy, sz, size] = SPOTS[i];
       const B0 = HEAD_BASIS[i];
-      const roll = ROLL[i];
-      const R = (0.25 * headProg + 0.31 * petalProg) * size;
+      const roseBreath = 1 + 0.026 * Math.sin(t * 1.15 + i * 1.37) * petalProg;
+      const roll = ROLL[i] + Math.sin(t * 0.52 + i * 1.7) * 0.045 * petalProg;
+      const R = (0.25 * headProg + 0.31 * petalProg) * size * roseBreath;
 
       const [hbx, hby, hbz, hhNorm] = cantileverAt(sx, sy, t, gust, drift);
+      const nodY = Math.sin(t * 0.95 + i * 1.9) * 0.014 * petalProg;
       const cx = sx + hbx;
-      const cy = sy + hby;
+      const cy = sy + hby + nodY;
       const cz = sz + hbz;
 
-      const leanAngle = -Math.atan2(0.46 * (gust + drift * 0.4) * hhNorm, 4.3);
+      const headFlutter = (noise1D(t * 0.48 + i * 3.7) - 0.5) * 0.12;
+      const leanAngle = -Math.atan2((0.48 * (gust + drift * 0.4) + headFlutter) * hhNorm, 4.1);
       const cL = Math.cos(leanAngle), sL = Math.sin(leanAngle);
       const B = {
         rx: B0.rx * cL - B0.ry * sL, ry: B0.rx * sL + B0.ry * cL, rz: B0.rz,
@@ -1148,10 +1171,11 @@
           const ramp = mat === CORE ? pal.core : pal.petal;
           const rgb = sampleRamp(ramp, lum);
 
-          const warmTint = ndotl * lum * 0.14;
-          const rr = Math.min(255, rgb[0] + pal.tint[0] * warmTint * 0.38);
-          const gg = Math.min(255, rgb[1] + pal.tint[1] * warmTint * 0.26);
-          const bb = Math.min(255, rgb[2] + pal.tint[2] * warmTint * 0.12);
+          const warmTint = ndotl * lum * 0.18 + lip * ndotl * 0.24;
+          const coolFill = (1 - ndotl) * (1 - lum * 0.65) * 0.22;
+          const rr = Math.min(255, rgb[0] * (1 - coolFill) + pal.shadow[0] * coolFill + pal.tint[0] * warmTint * 0.44);
+          const gg = Math.min(255, rgb[1] * (1 - coolFill) + pal.shadow[1] * coolFill + pal.tint[1] * warmTint * 0.30);
+          const bb = Math.min(255, rgb[2] * (1 - coolFill) + pal.shadow[2] * coolFill + pal.tint[2] * warmTint * 0.14);
 
           zBuf[idx] = z2;
           matBuf[idx] = mat;
@@ -1244,16 +1268,25 @@
     }
 
     sharpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    sharpCtx.fillStyle = '#0c090a';
+    const sky = sharpCtx.createLinearGradient(0, 0, 0, viewH);
+    sky.addColorStop(0.0, '#100814');
+    sky.addColorStop(0.46, '#1a0c14');
+    sky.addColorStop(0.80, '#231012');
+    sky.addColorStop(1.0, '#10080a');
+    sharpCtx.fillStyle = sky;
     sharpCtx.fillRect(0, 0, viewW, viewH);
 
+    const auraPulse = 0.14 + 0.14 * bloomEase + 0.035 * Math.sin(t * 0.85);
+    const auraX = viewW * (0.49 + Math.sin(t * 0.22) * 0.02);
+    const auraY = viewH * 0.44;
     const vig = sharpCtx.createRadialGradient(
-      viewW * 0.5, viewH * 0.48, 12,
-      viewW * 0.5, viewH * 0.48, Math.hypot(viewW, viewH) * 0.56
+      auraX, auraY, 10,
+      auraX, auraY, Math.hypot(viewW, viewH) * 0.54
     );
-    vig.addColorStop(0.0, pal.vignette);
-    vig.addColorStop(0.55, 'rgba(22, 12, 10, 0.06)');
-    vig.addColorStop(1.0, 'rgba(10, 7, 8, 0.0)');
+    vig.addColorStop(0.0, `rgba(218, 86, 44, ${auraPulse.toFixed(3)})`);
+    vig.addColorStop(0.32, `rgba(142, 38, 42, ${(auraPulse * 0.58).toFixed(3)})`);
+    vig.addColorStop(0.68, 'rgba(42, 16, 30, 0.12)');
+    vig.addColorStop(1.0, 'rgba(10, 6, 10, 0.0)');
     sharpCtx.fillStyle = vig;
     sharpCtx.fillRect(0, 0, viewW, viewH);
 
@@ -1268,15 +1301,36 @@
         if (occBuf[idx]) continue;
         const hash = ((c * 374761393 + r * 668265263) ^ 0x5bd1e995) & 511;
         if (hash < 2) {
-          const twinkle = 0.12 + 0.14 * Math.sin(t * 1.1 + hash * 2.1 + c * 0.3);
-          sharpCtx.fillStyle = `rgba(212,182,162,${twinkle.toFixed(2)})`;
+          const twinkle = 0.10 + 0.16 * Math.sin(t * 1.2 + hash * 2.1 + c * 0.3);
+          sharpCtx.fillStyle = `rgba(228,192,168,${twinkle.toFixed(2)})`;
           sharpCtx.fillText('.', c * cellW, py);
         }
       }
     }
 
+    // 28 warm golden-hour drifting embers / pollen motes
+    const motePresence = 0.35 + 0.65 * bloomEase;
+    for (let i = 0; i < GOLDEN_MOTES.length; i++) {
+      const m = GOLDEN_MOTES[i];
+      const yFrac = (((m.yNorm - t * m.riseSpeed) % 0.92) + 0.92) % 0.92 + 0.04;
+      const xFrac = m.xNorm + Math.sin(t * m.driftFreq + m.phase) * m.driftAmp + (gust - 0.3) * 0.04;
+      const col = Math.floor(xFrac * cols);
+      const row = Math.floor(yFrac * rows);
+      if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+      const idx = row * cols + col;
+      if (occBuf[idx]) continue;
+      const edgeFade = Math.sin(clamp((yFrac - 0.04) / 0.92, 0, 1) * Math.PI);
+      const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * m.pulseFreq + m.phase));
+      const alpha = edgeFade * pulse * 0.62 * motePresence;
+      if (alpha < 0.05) continue;
+      sharpCtx.fillStyle = m.warm
+        ? `rgba(255,214,142,${alpha.toFixed(2)})`
+        : `rgba(255,146,108,${alpha.toFixed(2)})`;
+      sharpCtx.fillText(m.glyph, col * cellW, row * cellH);
+    }
+
     // 12 slower, airier ASCII wind wisps on empty sky cells only
-    const wispPeakAlpha = 0.08 + 0.16 * gust;
+    const wispPeakAlpha = 0.10 + 0.18 * gust;
     for (let i = 0; i < WIND_STREAMS.length; i++) {
       const ws = WIND_STREAMS[i];
       const headX = (((ws.phase + t * ws.speedNorm * (0.76 + 0.48 * gust)) % 1.32) + 1.32) % 1.32 - 0.16;
@@ -1295,7 +1349,7 @@
         const alpha = taper * wispPeakAlpha;
         if (alpha < 0.025) continue;
         const gi = Math.min(WIND_GLYPHS.length - 1, Math.floor(frac * WIND_GLYPHS.length));
-        sharpCtx.fillStyle = `rgba(242,208,184,${alpha.toFixed(2)})`;
+        sharpCtx.fillStyle = `rgba(248,210,180,${alpha.toFixed(2)})`;
         sharpCtx.fillText(WIND_GLYPHS[gi], col * cellW, row * cellH);
       }
     }
@@ -1338,9 +1392,9 @@
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = 0.34;
+    ctx.globalAlpha = 0.42 + 0.04 * Math.sin(t * 0.85);
     ctx.drawImage(bloomCanvas1, 0, 0, viewW, viewH);
-    ctx.globalAlpha = 0.20;
+    ctx.globalAlpha = 0.26;
     ctx.drawImage(bloomCanvas2, 0, 0, viewW, viewH);
     ctx.restore();
   }
