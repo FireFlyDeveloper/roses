@@ -74,7 +74,7 @@
   const STAGE_STEM = 0, STAGE_HEAD = 1, STAGE_WRAP = 2, STAGE_RIBBON = 3, STAGE_SUPPORT = 4;
 
   // ---- 4-stage timeline milestones (seconds) ----
-  const STEMS = 1.95, HEADS = 2.70, BLOOM_WRAP = 5.10, RIBBON = 6.20;
+  const STEMS = 1.75, HEADS = 2.25, BLOOM_WRAP = 4.35, RIBBON = 5.65;
   const FALLING = 28;
 
   // ---- 10 rose head positions (x, y, z, size) ----
@@ -91,9 +91,9 @@
   const WHORL_OUT = [0.27, 0.45, 0.65, 0.84, 1.00];
   const N_ROSES = SPOTS.length;
 
-  // ---- Studio rose-lighting direction (normalize([-0.50, 0.62, 0.70])) ----
+  // ---- Studio rose-lighting base direction (drifts gently during golden hour) ----
   const _ll = Math.hypot(-0.50, 0.62, 0.70);
-  const LIGHT_X = -0.50 / _ll, LIGHT_Y = 0.62 / _ll, LIGHT_Z = 0.70 / _ll;
+  const BASE_LIGHT_X = -0.50 / _ll, BASE_LIGHT_Y = 0.62 / _ll, BASE_LIGHT_Z = 0.70 / _ll;
 
   // ---- Fixed Sunset palette (golden-hour velvet crimson -> coral -> sunlit gold) ----
   const PALETTE = {
@@ -128,11 +128,15 @@
     const t = clamp((x - e0) / (e1 - e0), 0, 1);
     return t * t * (3 - 2 * t);
   };
-  const smootherstep = (e0, e1, x) => {
-    const t = clamp((x - e0) / (e1 - e0), 0, 1);
-    return t * t * t * (t * (t * 6 - 15) + 10);
-  };
-  const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+  const easeOutQuart = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 4);
+  function springOut(t, omega = 5.4, zeta = 0.78) {
+    if (t <= 0) return 0;
+    if (t > 5.0) return 1;
+    const s = Math.sqrt(Math.max(0.01, 1 - zeta * zeta));
+    const wd = omega * s;
+    const env = Math.exp(-zeta * omega * t);
+    return 1 - env * (Math.cos(wd * t) + (zeta / s) * Math.sin(wd * t));
+  }
   const TAU = Math.PI * 2;
 
   // ---- 128-entry seeded value noise table for calm, non-periodic wind ----
@@ -816,73 +820,117 @@
     ];
   }
 
-  // ---- Interactive orbit camera ----
-  let yaw = 0, pitch = 0, targetYaw = 0, targetPitch = 0;
-  let isDragging = false, lastPX = 0, lastPY = 0;
+  // ---- Interactive spring-damped orbit camera + hover parallax ----
+  let yaw = 0, pitch = 0, yawVel = 0, pitchVel = 0;
+  let targetYaw = 0, targetPitch = 0;
+  let hoverYaw = 0, hoverPitch = 0;
+  let isDragging = false, lastPX = 0, lastPY = 0, dragVX = 0, dragVY = 0;
+
+  // ---- 2nd-order spring-damped wind inertia ----
+  let windInitialized = false;
+  let windGust = 0.2, windGustV = 0;
+  let windLag = 0.2, windLagV = 0;
+  let windDrift = 0, windDriftV = 0;
 
   stageWrap.addEventListener('pointerdown', (e) => {
     isDragging = true;
     lastPX = e.clientX;
     lastPY = e.clientY;
+    dragVX = 0;
+    dragVY = 0;
     stageWrap.classList.add('dragging');
     stageWrap.setPointerCapture(e.pointerId);
   });
 
   stageWrap.addEventListener('pointermove', (e) => {
-    if (!isDragging) return;
-    const dx = e.clientX - lastPX;
-    const dy = e.clientY - lastPY;
-    lastPX = e.clientX;
-    lastPY = e.clientY;
-    targetYaw = clamp(targetYaw + dx * 0.0065, -0.58, 0.58);
-    targetPitch = clamp(targetPitch + dy * 0.0045, -0.28, 0.28);
-    yaw = targetYaw;
-    pitch = targetPitch;
-    if (!isPlaying) renderFrame(simTime);
+    if (isDragging) {
+      const dx = e.clientX - lastPX;
+      const dy = e.clientY - lastPY;
+      lastPX = e.clientX;
+      lastPY = e.clientY;
+      dragVX = dx * 0.0065;
+      dragVY = dy * 0.0045;
+      targetYaw = clamp(targetYaw + dragVX, -0.58, 0.58);
+      targetPitch = clamp(targetPitch + dragVY, -0.28, 0.28);
+      if (!isPlaying) {
+        yaw = targetYaw;
+        pitch = targetPitch;
+        renderFrame(simTime);
+      }
+      return;
+    }
+    const rect = stageWrap.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      hoverYaw = clamp(nx * 0.095, -0.10, 0.10);
+      hoverPitch = clamp(ny * 0.048, -0.05, 0.05);
+    }
   });
 
   const endDrag = () => {
     if (!isDragging) return;
     isDragging = false;
     stageWrap.classList.remove('dragging');
+    targetYaw = clamp(targetYaw + dragVX * 5.5, -0.58, 0.58);
+    targetPitch = clamp(targetPitch + dragVY * 5.5, -0.28, 0.28);
   };
   stageWrap.addEventListener('pointerup', endDrag);
   stageWrap.addEventListener('pointercancel', endDrag);
+  stageWrap.addEventListener('pointerleave', () => {
+    hoverYaw = 0;
+    hoverPitch = 0;
+  });
 
   stageWrap.addEventListener('dblclick', () => {
     targetYaw = 0;
     targetPitch = 0;
     if (!isPlaying) {
-      yaw = 0; pitch = 0;
+      yaw = 0; pitch = 0; yawVel = 0; pitchVel = 0;
       renderFrame(simTime);
     }
   });
 
   function renderFrame(t) {
     const pal = PALETTE;
-    const warmth = 0.97 + 0.04 * Math.sin(t * 0.7);
-    const { gust, gustLag, drift } = computeWind(t);
+    const breathWave = Math.sin(t * (TAU / 5.2));
+    const warmth = 0.97 + 0.045 * breathWave;
 
-    const easeIn = (u) => u * (0.15 + 0.85 * u);
+    const rawW = computeWind(t);
+    const gust = windInitialized ? windGust : rawW.gust;
+    const gustLag = windInitialized ? windLag : rawW.gustLag;
+    const drift = windInitialized ? windDrift : rawW.drift;
+
+    // Gently drifting golden-hour key light so highlights shimmer softly across velvet folds
+    const lightSwing = Math.sin(t * 0.28) * 0.19;
+    const cLs = Math.cos(lightSwing), sLs = Math.sin(lightSwing);
+    const LIGHT_X = BASE_LIGHT_X * cLs + BASE_LIGHT_Z * sLs;
+    const LIGHT_Y = BASE_LIGHT_Y + Math.sin(t * 0.19 + 0.8) * 0.045;
+    const LIGHT_Z = -BASE_LIGHT_X * sLs + BASE_LIGHT_Z * cLs;
+
+    // Stage 1: Stems grow bottom-to-top, slow to fast with smooth top handoff
     const stemU = clamp(t / STEMS, 0, 1);
-    const stemProg = stemU * (0.22 + 0.78 * stemU * stemU);
-    const headStart = STEMS - 0.18;
-    const headStageProg = easeIn(clamp((t - headStart) / (HEADS - headStart), 0, 1));
-    const bloomStart = HEADS - 0.15;
-    const bloomU = clamp((t - bloomStart) / (BLOOM_WRAP - bloomStart), 0, 1);
-    const bloomEase = easeIn(bloomU);
-    const wrapProg = bloomEase;
-    const supportProg = bloomEase;
-    const ribStart = BLOOM_WRAP - 0.35;
-    const ribU = clamp((t - ribStart) / (RIBBON - ribStart), 0, 1);
-    const ribbonProg = easeIn(ribU);
+    const stemProg = Math.pow(stemU, 1.85) * (1.18 - 0.18 * stemU);
+
+    // Stage 2: Calyx heads spring open as stems arrive
+    const headStageProg = clamp(springOut(t - 1.25, 5.2, 0.82), 0, 1);
+
+    // Stage 3: Roses, supporting flowers behind them, and kraft wrapper bloom together on silky springs
+    const bloomT = Math.max(0, t - HEADS);
+    const bloomEase = clamp(springOut(bloomT, 2.45, 0.86), 0, 1);
+    const wrapProg = clamp(springOut(bloomT, 2.35, 0.88), 0, 1);
+    const supportProg = clamp(springOut(bloomT, 2.55, 0.84), 0, 1);
+
+    // Stage 4: Satin ribbon ties smoothly with silk deceleration
+    const ribT = Math.max(0, t - (BLOOM_WRAP - 0.25));
+    const ribbonProg = clamp(springOut(ribT, 2.8, 0.86), 0, 1);
 
     zBuf.fill(-1e9);
     occBuf.fill(0);
 
-    const pivotY = 1.62 + Math.sin(t * 0.65) * 0.018, pivotZ = 0.25;
-    const autoSwayYaw = Math.sin(t * 0.24) * 0.085 + Math.sin(t * 0.11 + 1.2) * 0.035;
-    const autoSwayPitch = Math.sin(t * 0.19 + 0.7) * 0.024;
+    const pivotY = 1.62 + Math.sin(t * (TAU / 5.2) - 0.4) * 0.022, pivotZ = 0.25;
+    const autoSwayYaw = Math.sin(t * 0.23) * 0.075 + Math.sin(t * 0.11 + 1.2) * 0.032;
+    const autoSwayPitch = Math.sin(t * 0.18 + 0.7) * 0.022;
     const cyaw = yaw + autoSwayYaw;
     const cpitch = pitch + autoSwayPitch;
     const cosY = Math.cos(cyaw), sinY = Math.sin(cyaw);
@@ -958,7 +1006,7 @@
     }
 
     const S = STATIC_CLOUD;
-    const REVEAL_BAND = 0.12;
+    const REVEAL_BAND = 0.14;
     for (let i = 0; i < S.n; i++) {
       const stg = S.stage[i];
       const rev = S.reveal[i];
@@ -968,31 +1016,31 @@
       if (stg === STAGE_STEM) {
         const raw = (stemProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        fade = raw >= 1 ? 1 : raw * raw;
+        fade = raw >= 1 ? 1 : easeOutQuart(raw);
         if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.26;
       } else if (stg === STAGE_HEAD) {
         if (headStageProg <= 0) continue;
         const raw = (headStageProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        fade = raw >= 1 ? 1 : raw * raw;
+        fade = raw >= 1 ? 1 : easeOutQuart(raw);
         if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.22;
       } else if (stg === STAGE_WRAP) {
         if (wrapProg <= 0) continue;
         const raw = (wrapProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        fade = raw >= 1 ? 1 : raw * raw;
+        fade = raw >= 1 ? 1 : easeOutQuart(raw);
         if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.24;
       } else if (stg === STAGE_RIBBON) {
         if (ribbonProg <= 0) continue;
         const raw = (ribbonProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        fade = raw >= 1 ? 1 : raw * raw;
+        fade = raw >= 1 ? 1 : easeOutQuart(raw);
         if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.28;
       } else if (stg === STAGE_SUPPORT) {
         if (supportProg <= 0) continue;
         const raw = (supportProg * (1 + REVEAL_BAND) - rev) / REVEAL_BAND;
         if (raw <= 0) continue;
-        fade = raw >= 1 ? 1 : raw * raw;
+        fade = raw >= 1 ? 1 : easeOutQuart(raw);
         if (fade < 1) frontierBoost = Math.sin(fade * Math.PI) * 0.22;
       }
 
@@ -1000,17 +1048,25 @@
       plotStatic(S.x[i] + dx, S.y[i] + dy, S.z[i] + dz, S.nx[i], S.ny[i], S.nz[i], S.mat[i], S.ao[i], S.rim[i], frontierBoost, fade);
     }
 
-    for (let i = 0; i < N_ROSES; i++) {
-      const headProg = easeIn(clamp((t - (headStart + i * 0.042)) / 0.55, 0, 1));
-      if (headProg <= 0.005) continue;
+    const bouquetBreath = 1 + 0.022 * breathWave;
 
-      const petalProg = easeIn(clamp((t - (bloomStart + i * 0.045)) / 2.10, 0, 1));
+    for (let i = 0; i < N_ROSES; i++) {
+      const [sx, sy, sz, size] = SPOTS[i];
+      // Each rose head buds smoothly the moment its own stem reaches its height
+      const headStartI = 1.22 + clamp((sy - 1.85) / 1.35, 0, 1) * 0.48;
+      const headSpring = springOut(t - headStartI, 6.2, 0.72);
+      if (headSpring <= 0.005) continue;
+      const headProg = clamp(headSpring, 0, 1);
+
+      const pAge = t - (HEADS + i * 0.055);
+      const petalSpring = springOut(pAge, 3.0, 0.76);
+      const petalProg = clamp(petalSpring, 0, 1);
 
       const openW0 = headProg;
-      const openW1 = easeIn(clamp((petalProg - 0.00) / 0.45, 0, 1));
-      const openW2 = easeIn(clamp((petalProg - 0.16) / 0.45, 0, 1));
-      const openW3 = easeIn(clamp((petalProg - 0.32) / 0.45, 0, 1));
-      const openW4 = easeIn(clamp((petalProg - 0.48) / 0.50, 0, 1));
+      const openW1 = easeOutQuart((pAge - 0.00) / 0.85);
+      const openW2 = easeOutQuart((pAge - 0.22) / 0.90);
+      const openW3 = easeOutQuart((pAge - 0.46) / 0.95);
+      const openW4 = easeOutQuart((pAge - 0.72) / 1.05);
       const openWs = [openW0, openW1, openW2, openW3, openW4];
 
       const activeOuter = Math.max(
@@ -1021,14 +1077,13 @@
         openW1 > 0.005 ? 0.27 + 0.18 * openW1 : 0.27
       );
 
-      const [sx, sy, sz, size] = SPOTS[i];
       const B0 = HEAD_BASIS[i];
-      const roseBreath = 1 + 0.026 * Math.sin(t * 1.15 + i * 1.37) * petalProg;
-      const roll = ROLL[i] + Math.sin(t * 0.52 + i * 1.7) * 0.045 * petalProg;
-      const R = (0.25 * headProg + 0.31 * petalProg) * size * roseBreath;
+      const roseBreath = bouquetBreath * (1 + 0.016 * Math.sin(t * 1.18 + i * 1.37) * petalProg);
+      const roll = ROLL[i] + Math.sin(t * 0.48 + i * 1.7) * 0.042 * petalProg;
+      const R = (0.25 * clamp(headSpring, 0, 1.04) + 0.31 * clamp(petalSpring, 0, 1.035)) * size * roseBreath;
 
       const [hbx, hby, hbz, hhNorm] = cantileverAt(sx, sy, t, gust, drift);
-      const nodY = Math.sin(t * 0.95 + i * 1.9) * 0.014 * petalProg;
+      const nodY = Math.sin(t * 0.92 + i * 1.9) * 0.014 * petalProg;
       const cx = sx + hbx;
       const cy = sy + hby + nodY;
       const cz = sz + hbz;
@@ -1432,15 +1487,38 @@
 
   function tick(ts) {
     if (!isPlaying) return;
-    const dt = Math.min(50, Math.max(0, ts - (lastTs || ts)));
+    const dt = Math.min(40, Math.max(0, ts - (lastTs || ts)));
     lastTs = ts;
     const step = dt / 1000;
     simTime += step;
 
-    if (!isDragging) {
-      const k = 1 - Math.exp(-step * 5.0);
-      yaw += (targetYaw - yaw) * k;
-      pitch += (targetPitch - pitch) * k;
+    // 2nd-order spring-damped wind inertia (silky lean & return)
+    const wTarget = computeWind(simTime);
+    if (!windInitialized) {
+      windGust = wTarget.gust; windGustV = 0;
+      windLag = wTarget.gustLag; windLagV = 0;
+      windDrift = wTarget.drift; windDriftV = 0;
+      windInitialized = true;
+    } else if (step > 0) {
+      const wk = 14.0, wc = 5.2;
+      windGustV += ((wTarget.gust - windGust) * wk - windGustV * wc) * step;
+      windGust += windGustV * step;
+      windLagV += ((wTarget.gustLag - windLag) * 10.5 - windLagV * 4.4) * step;
+      windLag += windLagV * step;
+      windDriftV += ((wTarget.drift - windDrift) * 12.0 - windDriftV * 4.8) * step;
+      windDrift += windDriftV * step;
+    }
+
+    // 2nd-order spring-damped camera (hover parallax + momentum drag settle)
+    if (step > 0) {
+      const goalYaw = clamp(targetYaw + (isDragging ? 0 : hoverYaw), -0.62, 0.62);
+      const goalPitch = clamp(targetPitch + (isDragging ? 0 : hoverPitch), -0.32, 0.32);
+      const ck = isDragging ? 90.0 : 28.0;
+      const cc = isDragging ? 18.0 : 8.8;
+      yawVel += ((goalYaw - yaw) * ck - yawVel * cc) * step;
+      pitchVel += ((goalPitch - pitch) * ck - pitchVel * cc) * step;
+      yaw += yawVel * step;
+      pitch += pitchVel * step;
     }
 
     renderFrame(simTime);
