@@ -127,6 +127,10 @@
     const t = clamp((x - e0) / (e1 - e0), 0, 1);
     return t * t * (3 - 2 * t);
   };
+  const smootherstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  };
   const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
   const TAU = Math.PI * 2;
 
@@ -841,18 +845,11 @@
     const warmth = 0.97 + 0.04 * Math.sin(t * 0.7);
     const { gust, gustLag, drift } = computeWind(t);
 
-    const stemProg = smoothstep(0.0, STEMS, t);
-    const headStageProg = clamp((t - 1.55) / (HEADS - 1.55), 0, 1);
-    const wrapProg = smoothstep(HEADS, 5.55, t);
-    const breathProg = smoothstep(4.15, BLOOM_WRAP, t);
-    const ribbonProg = smoothstep(BLOOM_WRAP, RIBBON, t);
-
-    let phase = 'in bloom';
-    let activeTag = 'timeline';
-    if (t < 1.55) { phase = 'growing stems'; activeTag = 'stems'; }
-    else if (t < HEADS) { phase = 'forming heads'; activeTag = 'heads'; }
-    else if (t < BLOOM_WRAP) { phase = 'petals & wrap'; activeTag = 'wrap'; }
-    else if (t < RIBBON) { phase = 'tying ribbon'; activeTag = 'ribbon'; }
+    const stemProg = smootherstep(0.0, STEMS, t);
+    const headStageProg = smootherstep(1.50, HEADS, t);
+    const wrapProg = smootherstep(HEADS - 0.15, 5.65, t);
+    const breathProg = smootherstep(4.05, BLOOM_WRAP + 0.15, t);
+    const ribbonProg = smootherstep(BLOOM_WRAP - 0.10, RIBBON, t);
 
     zBuf.fill(-1e9);
     occBuf.fill(0);
@@ -871,7 +868,7 @@
     const invCellW = 1 / cellW;
     const invCellH = 1 / cellH;
 
-    function plotStatic(wx, wy, wz, nx, ny, nz, mat, ao, rim, frontierBoost) {
+    function plotStatic(wx, wy, wz, nx, ny, nz, mat, ao, rim, frontierBoost, morphFade) {
       const rx0 = wx;
       const ry0 = wy - pivotY;
       const rz0 = wz - pivotZ;
@@ -910,7 +907,7 @@
         lum = ao * (0.28 + 0.62 * ndotl + Math.max(0, nz2) * 0.20) + rim * (0.24 + 0.28 * ndotl);
       }
 
-      lum = clamp((lum + frontierBoost) * warmth, 0.04, 1.0);
+      lum = clamp((lum * (0.14 + 0.86 * morphFade) + frontierBoost) * warmth, 0.04, 1.0);
       const ramp =
         mat === LEAF ? pal.leaf :
         mat === STEM ? pal.stem :
@@ -933,67 +930,98 @@
     }
 
     const S = STATIC_CLOUD;
+    const MORPH_BAND = 0.16;
     for (let i = 0; i < S.n; i++) {
       const stg = S.stage[i];
       const rev = S.reveal[i];
+      let m = 1;
       let frontierBoost = 0;
 
       if (stg === STAGE_STEM) {
-        if (rev > stemProg) continue;
-        if (stemProg < 0.995 && stemProg - rev < 0.06) frontierBoost = (1 - (stemProg - rev) / 0.06) * 0.36;
+        const raw = (stemProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        if (raw <= 0) continue;
+        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.28;
       } else if (stg === STAGE_HEAD) {
-        if (headStageProg <= 0 || rev > headStageProg) continue;
-        if (headStageProg < 0.995 && headStageProg - rev < 0.06) frontierBoost = (1 - (headStageProg - rev) / 0.06) * 0.28;
+        if (headStageProg <= 0) continue;
+        const raw = (headStageProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        if (raw <= 0) continue;
+        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.24;
       } else if (stg === STAGE_WRAP) {
-        if (wrapProg <= 0 || rev > wrapProg) continue;
-        if (wrapProg < 0.995 && wrapProg - rev < 0.06) frontierBoost = (1 - (wrapProg - rev) / 0.06) * 0.32;
+        if (wrapProg <= 0) continue;
+        const raw = (wrapProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        if (raw <= 0) continue;
+        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.26;
       } else if (stg === STAGE_RIBBON) {
-        if (ribbonProg <= 0 || rev > ribbonProg) continue;
-        if (ribbonProg < 0.995 && ribbonProg - rev < 0.06) frontierBoost = (1 - (ribbonProg - rev) / 0.06) * 0.34;
+        if (ribbonProg <= 0) continue;
+        const raw = (ribbonProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        if (raw <= 0) continue;
+        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.30;
       } else if (stg === STAGE_BREATH) {
-        if (breathProg <= 0 || rev > breathProg) continue;
+        if (breathProg <= 0) continue;
+        const raw = (breathProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
+        if (raw <= 0) continue;
+        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.22;
       }
 
-      const [dx, dy, dz] = swayOffset(S.x[i], S.y[i], S.mat[i], S.sway[i], t, gust, gustLag, drift);
-      plotStatic(S.x[i] + dx, S.y[i] + dy, S.z[i] + dz, S.nx[i], S.ny[i], S.nz[i], S.mat[i], S.ao[i], S.rim[i], frontierBoost);
+      let px = S.x[i], py = S.y[i], pz = S.z[i];
+      if (m < 1) {
+        const invM = 1 - m;
+        if (stg === STAGE_STEM) {
+          const swirl = Math.sin(invM * 3.4 + rev * 9.0) * 0.045 * invM;
+          px = px * (0.28 + 0.72 * m) + swirl;
+          py = py - invM * 0.26;
+          pz = pz * (0.35 + 0.65 * m);
+        } else if (stg === STAGE_WRAP) {
+          const curl = invM * 0.52;
+          const cc = Math.cos(curl), sc = Math.sin(curl);
+          const tx = px * (0.24 + 0.76 * m);
+          const tz = pz * (0.30 + 0.70 * m);
+          px = tx * cc - tz * sc;
+          pz = tx * sc + tz * cc;
+          py = py - invM * 0.20;
+        } else if (stg === STAGE_RIBBON) {
+          px = px * m;
+          py = 0.40 + (py - 0.40) * m;
+          pz = 0.42 + (pz - 0.42) * m;
+        } else if (stg === STAGE_HEAD || stg === STAGE_BREATH) {
+          px = px * (0.72 + 0.28 * m);
+          py = py - invM * 0.08;
+        }
+      }
+
+      const [dx, dy, dz] = swayOffset(px, py, S.mat[i], S.sway[i], t, gust, gustLag, drift);
+      plotStatic(px + dx, py + dy, pz + dz, S.nx[i], S.ny[i], S.nz[i], S.mat[i], S.ao[i], S.rim[i], frontierBoost, m);
     }
 
-    let rosesFormed = 0;
-    let petalsShown = 0;
-
     for (let i = 0; i < N_ROSES; i++) {
-      const headProg = easeOutCubic(clamp((t - (1.55 + i * 0.075)) / 0.72, 0, 1));
-      if (headProg <= 0.01) continue;
-      if (headProg >= 0.45) rosesFormed++;
+      const headProg = smootherstep(0, 1, clamp((t - (1.50 + i * 0.075)) / 0.85, 0, 1));
+      if (headProg <= 0.005) continue;
 
-      const petalProg = easeOutCubic(clamp((t - (HEADS + i * 0.06)) / 2.05, 0, 1));
+      const petalProg = smootherstep(0, 1, clamp((t - (HEADS - 0.12 + i * 0.06)) / 2.25, 0, 1));
 
       const openW0 = headProg;
-      const openW1 = smoothstep(0, 1, clamp((petalProg - 0.00) / 0.45, 0, 1));
-      const openW2 = smoothstep(0, 1, clamp((petalProg - 0.17) / 0.45, 0, 1));
-      const openW3 = smoothstep(0, 1, clamp((petalProg - 0.34) / 0.45, 0, 1));
-      const openW4 = smoothstep(0, 1, clamp((petalProg - 0.51) / 0.45, 0, 1));
+      const openW1 = smootherstep(0, 1, clamp((petalProg - 0.00) / 0.48, 0, 1));
+      const openW2 = smootherstep(0, 1, clamp((petalProg - 0.16) / 0.48, 0, 1));
+      const openW3 = smootherstep(0, 1, clamp((petalProg - 0.32) / 0.48, 0, 1));
+      const openW4 = smootherstep(0, 1, clamp((petalProg - 0.48) / 0.50, 0, 1));
       const openWs = [openW0, openW1, openW2, openW3, openW4];
-
-      if (petalProg > 0.01) {
-        petalsShown += WHORL_PETALS[0];
-        if (openW1 > 0.01) petalsShown += Math.round(WHORL_PETALS[1] * Math.min(1, openW1 * 1.4));
-        if (openW2 > 0.01) petalsShown += Math.round(WHORL_PETALS[2] * Math.min(1, openW2 * 1.4));
-        if (openW3 > 0.01) petalsShown += Math.round(WHORL_PETALS[3] * Math.min(1, openW3 * 1.4));
-        if (openW4 > 0.01) petalsShown += Math.round(WHORL_PETALS[4] * Math.min(1, openW4 * 1.4));
-      }
 
       const activeOuter = Math.max(
         0.27,
-        openW4 > 0.01 ? 0.84 + 0.16 * openW4 :
-        openW3 > 0.01 ? 0.65 + 0.19 * openW3 :
-        openW2 > 0.01 ? 0.45 + 0.20 * openW2 :
-        openW1 > 0.01 ? 0.27 + 0.18 * openW1 : 0.27
+        openW4 > 0.005 ? 0.84 + 0.16 * openW4 :
+        openW3 > 0.005 ? 0.65 + 0.19 * openW3 :
+        openW2 > 0.005 ? 0.45 + 0.20 * openW2 :
+        openW1 > 0.005 ? 0.27 + 0.18 * openW1 : 0.27
       );
 
       const [sx, sy, sz, size] = SPOTS[i];
       const B0 = HEAD_BASIS[i];
-      const roll = ROLL[i];
+      const roll = ROLL[i] + (1 - petalProg) * 0.85 + (1 - headProg) * 0.55;
       const R = (0.25 * headProg + 0.31 * petalProg) * size;
 
       const [hbx, hby, hbz, hhNorm] = cantileverAt(sx, sy, t, gust, drift);
@@ -1342,8 +1370,6 @@
   let simTime = Number.isFinite(paramT) ? Math.max(0, paramT) : (prefersReduced ? 7.60 : 0.0);
   let isPlaying = paramPause ? false : !prefersReduced;
   let lastTs = 0;
-  let accMs = 0;
-  const FRAME_MS = 1000 / 30;
 
   // Silent keyboard shortcuts: Space toggles pause/play, R replays from t = 0
   window.addEventListener('keydown', (e) => {
@@ -1370,21 +1396,18 @@
 
   function tick(ts) {
     if (!isPlaying) return;
-    const dt = Math.min(80, ts - (lastTs || ts));
+    const dt = Math.min(50, Math.max(0, ts - (lastTs || ts)));
     lastTs = ts;
-    accMs += dt;
+    const step = dt / 1000;
+    simTime += step;
 
-    if (accMs >= FRAME_MS) {
-      const step = accMs / 1000;
-      accMs %= FRAME_MS;
-      simTime += step;
-      if (!isDragging) {
-        yaw += (targetYaw - yaw) * 0.08;
-        pitch += (targetPitch - pitch) * 0.08;
-      }
-      renderFrame(simTime);
+    if (!isDragging) {
+      const k = 1 - Math.exp(-step * 5.0);
+      yaw += (targetYaw - yaw) * k;
+      pitch += (targetPitch - pitch) * k;
     }
 
+    renderFrame(simTime);
     requestAnimationFrame(tick);
   }
 
