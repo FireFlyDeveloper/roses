@@ -74,7 +74,7 @@
   const STAGE_STEM = 0, STAGE_HEAD = 1, STAGE_WRAP = 2, STAGE_RIBBON = 3, STAGE_SUPPORT = 4;
 
   // ---- 4-stage timeline milestones (seconds) ----
-  const STEMS = 2.1, HEADS = 3.25, BLOOM_WRAP = 6.0, RIBBON = 7.6;
+  const STEMS = 1.95, HEADS = 2.70, BLOOM_WRAP = 5.10, RIBBON = 6.20;
   const FALLING = 28;
 
   // ---- 10 rose head positions (x, y, z, size) ----
@@ -432,7 +432,7 @@
     for (let i = 0; i < N_ROSES; i++) {
       const [sx, sy, sz, size] = SPOTS[i];
       const B = HEAD_BASIS[i];
-      const roseStartRev = (i * 0.055) / (HEADS - STEMS);
+      const roseStartRev = (i * 0.042) / 0.93;
       for (let s = 0; s < 5; s++) {
         const ang = (s / 5) * TAU + ROLL[i] * 0.6;
         const ca = Math.cos(ang), sa = Math.sin(ang);
@@ -697,7 +697,7 @@
       swayAmp: randRange(0.08, 0.22),
       swayFreq: randRange(0.52, 0.92),
       phase: randRange(0, TAU),
-      startT: HEADS + 0.55 + (i / FALLING) * 3.1,
+      startT: HEADS + 0.35 + (i / FALLING) * 2.8,
       pitchSpeed: randRange(0.60, 1.25) * (rng() > 0.5 ? 1 : -1),
       rollSpeed: randRange(0.45, 1.00) * (rng() > 0.5 ? 1 : -1),
       pitchOff: randRange(0, TAU),
@@ -846,11 +846,17 @@
     const { gust, gustLag, drift } = computeWind(t);
 
     const stemU = clamp(t / STEMS, 0, 1);
-    const stemProg = Math.pow(stemU, 2.35);
-    const headStageProg = smootherstep(STEMS - 0.05, HEADS, t);
-    const wrapProg = smootherstep(HEADS, BLOOM_WRAP, t);
-    const supportProg = smootherstep(HEADS, BLOOM_WRAP, t);
-    const ribbonProg = smootherstep(BLOOM_WRAP - 0.10, RIBBON, t);
+    const stemProg = stemU * (0.22 + 0.78 * stemU * stemU);
+    const headStart = STEMS - 0.18;
+    const headStageProg = easeOutCubic(clamp((t - headStart) / (HEADS - headStart), 0, 1));
+    const bloomStart = HEADS - 0.15;
+    const bloomU = clamp((t - bloomStart) / (BLOOM_WRAP - bloomStart), 0, 1);
+    const bloomEase = 1 - (1 - bloomU) * (1 - bloomU);
+    const wrapProg = bloomEase;
+    const supportProg = bloomEase;
+    const ribStart = BLOOM_WRAP - 0.35;
+    const ribU = clamp((t - ribStart) / (RIBBON - ribStart), 0, 1);
+    const ribbonProg = 1 - (1 - ribU) * (1 - ribU);
 
     zBuf.fill(-1e9);
     occBuf.fill(0);
@@ -931,7 +937,7 @@
     }
 
     const S = STATIC_CLOUD;
-    const MORPH_BAND = 0.16;
+    const MORPH_BAND = 0.14;
     for (let i = 0; i < S.n; i++) {
       const stg = S.stage[i];
       const rev = S.reveal[i];
@@ -941,31 +947,31 @@
       if (stg === STAGE_STEM) {
         const raw = (stemProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
         if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.28;
       } else if (stg === STAGE_HEAD) {
         if (headStageProg <= 0) continue;
         const raw = (headStageProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
         if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.24;
       } else if (stg === STAGE_WRAP) {
         if (wrapProg <= 0) continue;
         const raw = (wrapProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
         if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.26;
       } else if (stg === STAGE_RIBBON) {
         if (ribbonProg <= 0) continue;
         const raw = (ribbonProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
         if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.30;
       } else if (stg === STAGE_SUPPORT) {
         if (supportProg <= 0) continue;
         const raw = (supportProg * (1 + MORPH_BAND) - rev) / MORPH_BAND;
         if (raw <= 0) continue;
-        m = raw >= 1 ? 1 : raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+        m = raw >= 1 ? 1 : raw * raw * (3 - 2 * raw);
         if (m < 1) frontierBoost = Math.sin(m * Math.PI) * 0.24;
       }
 
@@ -1005,16 +1011,17 @@
     }
 
     for (let i = 0; i < N_ROSES; i++) {
-      const headProg = smootherstep(0, 1, clamp((t - (STEMS - 0.05 + i * 0.055)) / 0.68, 0, 1));
+      const headProg = easeOutCubic(clamp((t - (headStart + i * 0.042)) / 0.55, 0, 1));
       if (headProg <= 0.005) continue;
 
-      const petalProg = smootherstep(0, 1, clamp((t - (HEADS + i * 0.055)) / 2.25, 0, 1));
+      const pU = clamp((t - (bloomStart + i * 0.045)) / 2.10, 0, 1);
+      const petalProg = 1 - (1 - pU) * (1 - pU);
 
       const openW0 = headProg;
-      const openW1 = smootherstep(0, 1, clamp((petalProg - 0.00) / 0.48, 0, 1));
-      const openW2 = smootherstep(0, 1, clamp((petalProg - 0.16) / 0.48, 0, 1));
-      const openW3 = smootherstep(0, 1, clamp((petalProg - 0.32) / 0.48, 0, 1));
-      const openW4 = smootherstep(0, 1, clamp((petalProg - 0.48) / 0.50, 0, 1));
+      const openW1 = smoothstep(0, 1, clamp((petalProg - 0.00) / 0.45, 0, 1));
+      const openW2 = smoothstep(0, 1, clamp((petalProg - 0.16) / 0.45, 0, 1));
+      const openW3 = smoothstep(0, 1, clamp((petalProg - 0.32) / 0.45, 0, 1));
+      const openW4 = smoothstep(0, 1, clamp((petalProg - 0.48) / 0.50, 0, 1));
       const openWs = [openW0, openW1, openW2, openW3, openW4];
 
       const activeOuter = Math.max(
