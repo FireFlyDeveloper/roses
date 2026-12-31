@@ -168,10 +168,11 @@
   const WAIST_Y_SWAY = 0.40;
   function cantileverAt(wx, wy, t, gust, drift) {
     const hNorm = clamp((wy - ANCHOR_Y) / 4.3, 0, 1);
-    const bendX = (0.48 * (gust - 0.18) + drift * 0.55) * hNorm * hNorm
+    const bendX = (0.48 * (gust - 0.18) + drift * 0.55 + gyroX * 0.52) * hNorm * hNorm
       + (noise1D(t * 0.30 + wy * 0.65 + 9.4) - 0.5) * 0.042 * hNorm * (0.45 + gust);
     const bendY = -0.16 * bendX * bendX;
-    const bendZ = (noise1D(t * 0.24 + wx * 0.75 + 31.2) - 0.5) * 0.075 * hNorm * (0.35 + gust);
+    const bendZ = gyroY * 0.28 * hNorm * hNorm
+      + (noise1D(t * 0.24 + wx * 0.75 + 31.2) - 0.5) * 0.075 * hNorm * (0.35 + gust);
     return [bendX, bendY, bendZ, hNorm];
   }
 
@@ -182,16 +183,16 @@
       const v2 = tailV * tailV;
       const tailFlutter = (noise1D(t * 0.58 - tailV * 1.8 + (wx < 0 ? 3.1 : 11.7)) - 0.5) * 0.095;
       return [
-        waistX + v2 * (0.42 * gustLag + drift * 0.28 + tailFlutter),
+        waistX + v2 * (0.42 * gustLag + drift * 0.28 + gyroX * 0.45 + tailFlutter),
         waistY + v2 * 0.075 * gustLag,
-        waistZ,
+        waistZ + v2 * gyroY * 0.22,
       ];
     }
     const [bx, by, bz, hNorm] = cantileverAt(wx, wy, t, gust, drift);
     if (mat === GUM) {
       const sprigFlutter = (noise1D(t * 0.45 + wx * 1.9 + wy * 0.8) - 0.5) * 0.085;
-      const extraX = (0.22 * gustLag + drift * 0.16 + sprigFlutter) * sw * hNorm;
-      return [bx + extraX, by - 0.09 * extraX * extraX, bz];
+      const extraX = (0.22 * gustLag + drift * 0.16 + gyroX * 0.24 + sprigFlutter) * sw * hNorm;
+      return [bx + extraX, by - 0.09 * extraX * extraX, bz + gyroY * 0.12 * sw * hNorm];
     }
     return [bx, by, bz];
   }
@@ -687,18 +688,21 @@
 
   const STATIC_CLOUD = buildStaticBouquet();
 
-  // ---- 28 calm rose-bound shedding petals ----
+  // ---- 28 calm rose-bound shedding petals with 3D aerodynamic + gyro gravity physics ----
   const FALLING_PETALS = [];
   for (let i = 0; i < FALLING; i++) {
     const spotIdx = i % N_ROSES;
     const [hx, hy, hz, size] = SPOTS[spotIdx];
+    const dropDist = randRange(1.25, 2.35);
+    const fallSpeed = randRange(0.18, 0.34);
     FALLING_PETALS.push({
       spotIdx,
       x0: hx + randRange(-0.34, 0.34) * size,
       y0: hy + randRange(-0.18, 0.28) * size,
       z0: hz + randRange(0.10, 0.38),
-      dropDist: randRange(1.25, 2.35),
-      fallSpeed: randRange(0.18, 0.34),
+      dropDist,
+      fallSpeed,
+      maxLife: dropDist / fallSpeed,
       swayAmp: randRange(0.08, 0.22),
       swayFreq: randRange(0.52, 0.92),
       phase: randRange(0, TAU),
@@ -709,7 +713,87 @@
       rollOff: randRange(0, TAU),
       scale: randRange(0.032, 0.048),
       wordIdx: rng() > 0.42 ? 0 : 1,
+      mass: randRange(0.82, 1.22),
+      dragK: randRange(1.85, 2.55),
+      // Live physics state
+      sim: false,
+      x: 0, y: 0, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      pitch: 0, roll: 0,
+      vPitch: 0, vRoll: 0,
+      life: 0,
     });
+  }
+
+  function spawnPetal(fp, t, gust, drift, initialFrac = 0) {
+    const [hx, hy] = SPOTS[fp.spotIdx];
+    const [hbx, hby, hbz] = cantileverAt(hx, hy, t, gust, drift);
+    fp.x = fp.x0 + hbx;
+    fp.y = fp.y0 + hby;
+    fp.z = fp.z0 + hbz;
+    fp.vx = (0.06 + 0.14 * gust + drift * 0.2) + Math.sin(fp.phase + t) * 0.05;
+    fp.vy = -0.04 - fp.fallSpeed * 0.25;
+    fp.vz = Math.cos(fp.phase + t) * 0.04;
+    fp.pitch = fp.pitchOff;
+    fp.roll = fp.rollOff;
+    fp.vPitch = fp.pitchSpeed * 0.7;
+    fp.vRoll = fp.rollSpeed * 0.7;
+    fp.life = initialFrac * fp.maxLife;
+    fp.sim = true;
+  }
+
+  function stepPetalPhysics(step, t, gust, drift) {
+    if (step <= 0) return;
+    // Tilted 3D gravity vector responding to device gyro tilt
+    const gx = gyroX * 1.15;
+    const gy = -Math.max(0.26, 1.0 - Math.abs(gyroY) * 0.45) * 0.56;
+    const gz = gyroY * 0.52;
+
+    for (let i = 0; i < FALLING_PETALS.length; i++) {
+      const fp = FALLING_PETALS[i];
+      if (t < fp.startT) {
+        fp.sim = false;
+        continue;
+      }
+      if (!fp.sim) {
+        spawnPetal(fp, t, gust, drift, 0);
+      }
+
+      fp.life += step;
+      if (fp.life >= fp.maxLife || fp.y < -1.15 || Math.abs(fp.x) > 3.2) {
+        spawnPetal(fp, t, gust, drift, 0);
+        continue;
+      }
+
+      // Breeze force + aerodynamic leaf-like lift/flutter + gyro gravity
+      const windAx = (0.28 * gust + drift * 0.36) / fp.mass;
+      const flutterAx = Math.sin(fp.pitch) * Math.cos(fp.roll) * 0.34
+        + Math.sin(t * fp.swayFreq + fp.phase) * fp.swayAmp * 0.55;
+      const flutterAy = Math.abs(Math.cos(fp.pitch)) * 0.14; // flat petal catches air & glides
+      const flutterAz = Math.sin(fp.roll) * 0.22 + Math.cos(t * fp.swayFreq * 0.7 + fp.phase) * 0.08;
+
+      fp.vx += (gx + windAx + flutterAx) * step;
+      fp.vy += (gy + flutterAy) * step;
+      fp.vz += (gz + flutterAz) * step;
+
+      // Smooth exponential air drag
+      const drag = Math.exp(-fp.dragK * step);
+      fp.vx *= drag;
+      fp.vy *= drag;
+      fp.vz *= drag;
+
+      fp.x += fp.vx * step;
+      fp.y += fp.vy * step;
+      fp.z += fp.vz * step;
+
+      // Angular velocity driven by wind shear, aerodynamic flutter, and gyro tilt torque
+      const torquePitch = (fp.vx * 1.45 + gyroX * 0.9 - Math.sin(fp.pitch) * 0.35);
+      const torqueRoll = (fp.vz * 1.35 + gyroY * 0.8 + Math.cos(fp.roll) * 0.25);
+      fp.vPitch += (torquePitch + fp.pitchSpeed * 0.65 - fp.vPitch * 1.6) * step;
+      fp.vRoll += (torqueRoll + fp.rollSpeed * 0.65 - fp.vRoll * 1.6) * step;
+      fp.pitch += fp.vPitch * step;
+      fp.roll += fp.vRoll * step;
+    }
   }
 
   // ---- 12 slower, airier ASCII wind wisps across empty sky cells ----
@@ -832,7 +916,61 @@
   let windLag = 0.2, windLagV = 0;
   let windDrift = 0, windDriftV = 0;
 
+  // ---- Gyroscope tilt (DeviceOrientationEvent -> 2nd-order spring) ----
+  let gyroTargetX = 0, gyroTargetY = 0;
+  let gyroX = 0, gyroY = 0, gyroVX = 0, gyroVY = 0;
+  let gyroBaseBeta = null, gyroBaseGamma = null;
+  let gyroListening = false, gyroRequested = false;
+
+  function onDeviceOrientation(e) {
+    if (e.beta == null || e.gamma == null) return;
+    const angle = (screen.orientation && typeof screen.orientation.angle === 'number')
+      ? screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
+
+    let gxRaw = e.gamma;
+    let gyRaw = e.beta;
+    if (angle === 90) { gxRaw = e.beta; gyRaw = -e.gamma; }
+    else if (angle === -90 || angle === 270) { gxRaw = -e.beta; gyRaw = e.gamma; }
+    else if (angle === 180) { gxRaw = -e.gamma; gyRaw = -e.beta; }
+
+    if (gyroBaseGamma === null || gyroBaseBeta === null) {
+      gyroBaseGamma = gxRaw;
+      gyroBaseBeta = gyRaw;
+    } else {
+      // Gently drift neutral center so changing posture feels natural
+      gyroBaseGamma += (gxRaw - gyroBaseGamma) * 0.004;
+      gyroBaseBeta += (gyRaw - gyroBaseBeta) * 0.004;
+    }
+
+    gyroTargetX = clamp((gxRaw - gyroBaseGamma) / 36, -1, 1);
+    gyroTargetY = clamp((gyRaw - gyroBaseBeta) / 36, -1, 1);
+  }
+
+  function enableGyro() {
+    if (gyroListening || typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if (gyroRequested) return;
+      gyroRequested = true;
+      DeviceOrientationEvent.requestPermission()
+        .then((res) => {
+          if (res === 'granted') {
+            gyroListening = true;
+            window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+          }
+        })
+        .catch(() => {});
+    } else {
+      gyroListening = true;
+      window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+    }
+  }
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+    enableGyro();
+  }
+
   stageWrap.addEventListener('pointerdown', (e) => {
+    enableGyro();
     isDragging = true;
     lastPX = e.clientX;
     lastPY = e.clientY;
@@ -1089,7 +1227,7 @@
       const cz = sz + hbz;
 
       const headFlutter = (noise1D(t * 0.34 + i * 3.7) - 0.5) * 0.16;
-      const leanAngle = -Math.atan2((0.92 * (gust - 0.18) + drift * 0.85 + headFlutter) * hhNorm, 3.8);
+      const leanAngle = -Math.atan2((0.92 * (gust - 0.18) + drift * 0.85 + gyroX * 0.90 + headFlutter) * hhNorm, 3.8);
       const cL = Math.cos(leanAngle), sL = Math.sin(leanAngle);
       const B = {
         rx: B0.rx * cL - B0.ry * sL, ry: B0.rx * sL + B0.ry * cL, rz: B0.rz,
@@ -1242,32 +1380,40 @@
       }
     }
 
-    // 3. 28 calm rose-bound shedding petals carried gently by the evening breeze
-    let activeFalling = 0;
+    // 3. 28 rose-bound shedding petals driven by 3D gravity, wind, drag & flutter physics
     for (let i = 0; i < FALLING_PETALS.length; i++) {
       const fp = FALLING_PETALS[i];
       const age = t - fp.startT;
       if (age <= 0) continue;
-      activeFalling++;
 
-      const life = (age * fp.fallSpeed) % fp.dropDist;
-      const uLife = life / fp.dropDist;
+      let pxW, pyW, pzW, pPitch, pRoll, uLife;
+      if (fp.sim) {
+        uLife = clamp(fp.life / fp.maxLife, 0, 1);
+        pxW = fp.x;
+        pyW = fp.y;
+        pzW = fp.z;
+        pPitch = fp.pitch;
+        pRoll = fp.roll;
+      } else {
+        const life = (age * fp.fallSpeed) % fp.dropDist;
+        uLife = life / fp.dropDist;
+        const [hx, hy] = SPOTS[fp.spotIdx];
+        const [hbx, hby, hbz] = cantileverAt(hx, hy, t, gust, drift);
+        pyW = fp.y0 + hby - life;
+        pxW = fp.x0 + hbx + life * (0.08 + 0.18 * gust + gyroX * 0.45) + Math.sin(age * fp.swayFreq + fp.phase) * fp.swayAmp;
+        pzW = fp.z0 + hbz + life * gyroY * 0.25 + Math.cos(age * fp.swayFreq * 0.7 + fp.phase) * 0.08;
+        const tumble = 1 + 0.22 * gust;
+        pPitch = fp.pitchOff + age * fp.pitchSpeed * tumble;
+        pRoll = fp.rollOff + age * fp.rollSpeed * tumble;
+      }
+
       const fadeIn = smoothstep(0.0, 0.12, uLife);
       const fadeOut = 1 - smoothstep(0.76, 1.0, uLife);
       const alpha = fadeIn * fadeOut;
       if (alpha < 0.08) continue;
 
-      const [hx, hy] = SPOTS[fp.spotIdx];
-      const [hbx, hby, hbz] = cantileverAt(hx, hy, t, gust, drift);
-      const pyW = fp.y0 + hby - life;
-      const pxW = fp.x0 + hbx + life * (0.08 + 0.18 * gust) + Math.sin(age * fp.swayFreq + fp.phase) * fp.swayAmp;
-      const pzW = fp.z0 + hbz + Math.cos(age * fp.swayFreq * 0.7 + fp.phase) * 0.08;
-
-      const tumble = 1 + 0.22 * gust;
-      const cp = Math.cos(fp.pitchOff + age * fp.pitchSpeed * tumble);
-      const sp = Math.sin(fp.pitchOff + age * fp.pitchSpeed * tumble);
-      const cr = Math.cos(fp.rollOff + age * fp.rollSpeed * tumble);
-      const sr = Math.sin(fp.rollOff + age * fp.rollSpeed * tumble);
+      const cp = Math.cos(pPitch), sp = Math.sin(pPitch);
+      const cr = Math.cos(pRoll), sr = Math.sin(pRoll);
 
       const pnx = -sr * sp;
       const pny = -sp * cr;
@@ -1475,6 +1621,8 @@
       }
     } else if (e.key === 'r' || e.key === 'R') {
       simTime = 0.0;
+      windInitialized = false;
+      for (let i = 0; i < FALLING_PETALS.length; i++) FALLING_PETALS[i].sim = false;
       if (!isPlaying) {
         isPlaying = true;
         lastTs = performance.now();
@@ -1509,10 +1657,22 @@
       windDrift += windDriftV * step;
     }
 
-    // 2nd-order spring-damped camera (hover parallax + momentum drag settle)
+    // 2nd-order spring-damped gyro tilt
     if (step > 0) {
-      const goalYaw = clamp(targetYaw + (isDragging ? 0 : hoverYaw), -0.62, 0.62);
-      const goalPitch = clamp(targetPitch + (isDragging ? 0 : hoverPitch), -0.32, 0.32);
+      const gk = 18.0, gc = 7.2;
+      gyroVX += ((gyroTargetX - gyroX) * gk - gyroVX * gc) * step;
+      gyroVY += ((gyroTargetY - gyroY) * gk - gyroVY * gc) * step;
+      gyroX += gyroVX * step;
+      gyroY += gyroVY * step;
+    }
+
+    // Step 3D falling petal physics (tilted gravity, breeze, drag, aerodynamic flutter)
+    stepPetalPhysics(step, simTime, windGust, windDrift);
+
+    // 2nd-order spring-damped camera (hover parallax + gyro tilt + momentum drag settle)
+    if (step > 0) {
+      const goalYaw = clamp(targetYaw + (isDragging ? 0 : hoverYaw) + gyroX * 0.34, -0.68, 0.68);
+      const goalPitch = clamp(targetPitch + (isDragging ? 0 : hoverPitch) + gyroY * 0.20, -0.36, 0.36);
       const ck = isDragging ? 90.0 : 28.0;
       const cc = isDragging ? 18.0 : 8.8;
       yawVel += ((goalYaw - yaw) * ck - yawVel * cc) * step;
